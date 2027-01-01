@@ -9,11 +9,26 @@ const B = await vi.hoisted(async () => {
 });
 
 vi.mock("server-only", () => ({}));
-vi.mock("@repo/db", () => ({ prisma: B.prisma, Prisma: {} }));
+// Las pruebas pueden cambiar métodos de `fotofficeCobranza` (para simular una tabla o una fila rota).
+const CO = vi.hoisted(() => ({ cambios: {} as Record<string, (a: unknown) => Promise<unknown>> }));
+vi.mock("@repo/db", () => ({
+  prisma: new Proxy(B.prisma, {
+    get: (base, k) => {
+      const real = Reflect.get(base, k) as Record<string, (a: unknown) => Promise<unknown>>;
+      if (k !== "fotofficeCobranza") return real;
+      return new Proxy(real, { get: (t, m) => CO.cambios[m as string] ?? Reflect.get(t, m) });
+    },
+  }),
+  Prisma: {},
+}));
+
+// Quién puede tomar consultas (avisos de Seguimiento): nadie, los permisos tienen sus propias pruebas.
+vi.mock("@/lib/permissions/module-access", () => ({ hasModuleLevel: async () => false }));
 
 const { aprobacionesDe, contarAprobaciones } = await import("./aprobaciones");
 const { estaVencida, venceLaAprobacion } = await import("./aprobaciones-puro");
 const { cargarMiDia } = await import("./datos");
+const { waIdDe } = await import("../bandeja/telefono");
 
 const WS = "ws-1";
 const ar = (s: string) => new Date(`${s}-03:00`);
@@ -42,11 +57,26 @@ const saludo = (id: string, venceEn: Date) => {
   B.agregar("client", { id: `cl-${id}`, workspaceId: WS, firstName: "Martina", lastName: "Ruiz", businessName: null });
   B.agregar("fotofficeSaludo", { id, workspaceId: WS, proyectoId: "p", clientId: `cl-${id}`, anio: 2026, tipo: "XV", texto: "¡Feliz aniversario!", fechaEvento: venceEn, venceEn, creadoEn: hace(2) });
 };
+/** Un pedido de Ana Pérez con una cuota de $150.000 del 10/12 sin pagar y su reclamo pendiente. */
+const dia = (s: string) => new Date(`${s}T00:00:00.000Z`);
+function cobranza(id: string, d: Record<string, unknown> = {}, telefono: string | null = "341 555-1234") {
+  if (!B.datos.client.some((c) => c.id === "cl-ana")) {
+    B.agregar("client", { id: "cl-ana", workspaceId: WS, firstName: "Ana", lastName: "Pérez", businessName: null, phone: telefono });
+    B.agregar("fotofficePedido", { id: "pe1", workspaceId: WS, number: "2026-0100", clientId: "cl-ana", status: "CONFIRMADO", items: [], totals: {}, totalArs: "0", createdAt: hace(500) });
+    B.agregar("fotofficePedidoCuota", { id: "q1", workspaceId: WS, pedidoId: "pe1", position: 1, dueDate: dia("2026-12-10"), amountArs: "150000.00", suggestedMethod: null });
+    B.agregar("fotofficeCobroAjustes", { workspaceId: WS, alias: "dnx.estudio", cbuCvu: "0000003100010000000001", titular: "Daniel Cuart" });
+  }
+  B.agregar("fotofficeCobranza", {
+    id, workspaceId: WS, pedidoId: "pe1", cuotaIds: ["q1"], montoArs: "150000.00", vencimientoBase: dia("2026-12-10"), paso: 1, texto: "Hola Ana, te escribimos por la cuota.",
+    estado: "PENDIENTE", venceEn: new Date(AHORA.getTime() + 30 * HORA), creadaEn: hace(2), ...d,
+  });
+}
 const de = (userId: number) => aprobacionesDe({ workspaceId: WS, userId, respaldoUserId: DANIEL }, AHORA);
 const ids = async (userId: number) => (await de(userId)).map((i) => i.id);
 
 beforeEach(() => {
   B.vaciar();
+  CO.cambios = {};
   vi.stubEnv("FOTOFFICE_PERIODISTA_WORKSPACE_ID", WS);
 });
 afterEach(() => vi.unstubAllEnvs());
@@ -232,6 +262,127 @@ describe("aprobacionesDe: lo que de verdad va a salir", () => {
   });
 });
 
+describe("aprobacionesDe: Cobranzas", () => {
+  it("un reclamo pendiente lo ve la responsable de Cobranzas: título, deuda, atraso, la plantilla y el vencimiento de la fila", async () => {
+    sembrar();
+    responsable("COBRANZAS", CAMI);
+    cobranza("cob1");
+    cobranza("cob-enviada", { estado: "ENVIADA", paso: 2 });
+    const items = await de(CAMI);
+    expect(items).toHaveLength(1);
+    expect(items[0]).toMatchObject({
+      agente: "COBRANZAS", tipo: "COBRANZA", id: "cob1", paso: 1, titulo: "Reclamo de cuota a Ana Pérez (paso 1)", detalle: "Debe $150.000 · 12 días de atraso",
+      enlace: null, venceEn: new Date(AHORA.getTime() + 30 * HORA).toISOString(), vencida: false, responsableNombre: "Camila",
+    });
+    // Sin chat de WhatsApp la ventana está cerrada: sale la plantilla de Meta.
+    expect(items[0]!.contenido).toMatch(/^Plantilla de Meta «recordatorio_cuota» con estos datos:\nNombre: Ana\n/);
+    expect(items[0]!.contenido).toContain("Saldo: $150.000");
+    expect(await ids(SABI)).toEqual([]);
+  });
+
+  it("con la ventana abierta, el texto a enviar con el bloque de transferencia", async () => {
+    sembrar();
+    responsable("COBRANZAS", CAMI);
+    cobranza("cob1");
+    B.agregar("fotofficeWaChat", { id: "ch1", workspaceId: WS, canal: "WHATSAPP", waId: waIdDe("341 555-1234")!, clientId: "cl-ana", ultimoEntranteEn: hace(1), ultimoMensajeEn: hace(1) });
+    const [item] = await de(CAMI);
+    expect(item!.contenido).toMatch(/^Hola Ana, te escribimos por la cuota\.\n\nMonto a transferir: \$150\.000\nAlias: dnx\.estudio/);
+  });
+
+  it("paso 3: llamar, con el teléfono y lo que ya se le mandó", async () => {
+    sembrar();
+    responsable("COBRANZAS", CAMI);
+    const ahora = ar("2027-01-03T12:00:00");
+    cobranza("cob1", { paso: 1, estado: "ENVIADA", resueltaEn: ar("2026-12-20T10:00:00"), vencimientoBase: dia("2026-12-10") });
+    cobranza("cob2", { paso: 2, estado: "ENVIADA", resueltaEn: ar("2026-12-27T18:30:00") });
+    cobranza("cob-otra-base", { paso: 1, estado: "ENVIADA", resueltaEn: ar("2026-11-05T10:00:00"), vencimientoBase: dia("2026-11-01") });
+    cobranza("cob3", { paso: 3, texto: "", venceEn: new Date(ahora.getTime() + 48 * HORA), creadaEn: ahora });
+    const [item] = await aprobacionesDe({ workspaceId: WS, userId: CAMI, respaldoUserId: DANIEL }, ahora);
+    expect(item).toMatchObject({ id: "cob3", paso: 3, titulo: "Llamar a Ana Pérez por la cuota vencida", detalle: "Debe $150.000 · 24 días de atraso" });
+    expect(item!.contenido).toBe("Teléfono: 341 555-1234\nYa se le mandó: recordatorio el 20/12, segundo aviso el 27/12");
+  });
+
+  it("paso 3 sin teléfono ni envíos anteriores", async () => {
+    sembrar();
+    responsable("COBRANZAS", CAMI);
+    cobranza("cob3", { paso: 3, texto: "" }, null);
+    const [item] = await de(CAMI);
+    expect(item!.contenido).toBe("Sin teléfono cargado\nTodavía no se le mandó ningún aviso");
+  });
+
+  it("sin teléfono el reclamo es para copiar: trae el texto con el bloque para transferir", async () => {
+    sembrar();
+    responsable("COBRANZAS", CAMI);
+    cobranza("cob1", {}, null);
+    const [item] = await de(CAMI);
+    expect(item!.contenido!.startsWith("Hola Ana, te escribimos por la cuota.")).toBe(true);
+    expect(item!.contenido).toContain("Monto a transferir: $150.000");
+    expect(item!.copiar).toBe(item!.contenido);
+  });
+
+  it("con teléfono no es para copiar", async () => {
+    sembrar();
+    responsable("COBRANZAS", CAMI);
+    cobranza("cob1");
+    expect((await de(CAMI))[0]!.copiar).toBeUndefined();
+  });
+
+  it("1 día de atraso va en singular", async () => {
+    sembrar();
+    responsable("COBRANZAS", CAMI);
+    cobranza("cob1", { vencimientoBase: dia("2026-12-21") });
+    expect((await de(CAMI))[0]!.detalle).toBe("Debe $150.000 · 1 día de atraso");
+  });
+});
+
+describe("aprobacionesDe: Cobranzas no tapa a los demás", () => {
+  it("si la tabla de cobranzas falla (migración sin aplicar), los saludos siguen apareciendo", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    sembrar();
+    responsable("SALUDOS", CAMI);
+    responsable("COBRANZAS", CAMI);
+    saludo("s1", ar("2026-12-22T23:59:59"));
+    CO.cambios.findMany = async () => {
+      throw new Error("no existe la tabla");
+    };
+    expect(await ids(CAMI)).toEqual(["s1"]);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+
+  it("un reclamo cuyo contexto falla no tapa a los otros", async () => {
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    sembrar();
+    responsable("COBRANZAS", CAMI);
+    cobranza("cob-mala");
+    cobranza("cob-buena", { paso: 2, vencimientoBase: dia("2026-12-11") });
+    const real = B.prisma.fotofficeCobranza as unknown as { findUnique(a: unknown): Promise<unknown> };
+    CO.cambios.findUnique = async (a: unknown) => {
+      if ((a as { where: { id: string } }).where.id === "cob-mala") throw new Error("fila rota");
+      return real.findUnique(a);
+    };
+    expect(await ids(CAMI)).toEqual(["cob-buena"]);
+    expect(log).toHaveBeenCalled();
+    log.mockRestore();
+  });
+});
+
+describe("cargarMiDia: avisos de Cobranzas", () => {
+  it("sin alias ni CBU, la responsable de Cobranzas ve el aviso; las demás, no", async () => {
+    sembrar();
+    responsable("COBRANZAS", CAMI);
+    const r = await cargarMiDia({ workspaceId: WS, userId: CAMI, esAdmin: false }, AHORA);
+    expect(r.avisosCobranzas).toEqual(["Cargá los datos para transferir en Configuración → Presupuestos"]);
+    expect((await cargarMiDia({ workspaceId: WS, userId: SABI, esAdmin: false }, AHORA)).avisosCobranzas).toEqual([]);
+  });
+
+  it("con «Mi día» apagado, sin avisos", async () => {
+    sembrar({ encendido: false });
+    responsable("COBRANZAS", CAMI);
+    expect((await cargarMiDia({ workspaceId: WS, userId: CAMI, esAdmin: false }, AHORA)).avisosCobranzas).toEqual([]);
+  });
+});
+
 describe("cargarMiDia: para aprobar", () => {
   it("lo trae con el respaldo configurado", async () => {
     sembrar();
@@ -244,5 +395,141 @@ describe("cargarMiDia: para aprobar", () => {
     sembrar({ encendido: false });
     nota("n1");
     expect((await cargarMiDia({ workspaceId: WS, userId: DANIEL, esAdmin: false }, AHORA)).paraAprobar).toEqual([]);
+  });
+});
+
+const DUENA = 995;
+const OTRA_DUENA = 997;
+/** La consulta de Laura Gómez (XV, 14/03) con su presupuesto visto 3 veces y la propuesta «seg1» de la dueña 995. */
+function seguimientoDeLaura(d: Record<string, unknown> = {}, conChatAbierto = true) {
+  sembrar();
+  for (const [userId, name] of [[DUENA, "Sabi"], [OTRA_DUENA, "Cami"]] as const) {
+    B.agregar("workspaceMembership", { id: `m${userId}`, workspaceId: WS, userId, role: "WORKSPACE_MEMBER" });
+    B.agregar("user", { id: userId, name, email: `u${userId}@ejemplo.com` });
+  }
+  const creada = ar("2026-12-10T10:00:00");
+  B.agregar("client", { id: "c1", workspaceId: WS, firstName: "Laura", lastName: "Gómez", businessName: null, phone: "341 555-1001", email: null });
+  B.agregar("serviceSalesLead", { id: "l1", workspaceId: WS, name: "Lead 1", status: "QUOTED", createdAt: creada });
+  B.agregar("fotofficeConsulta", { id: "fc1", workspaceId: WS, leadId: "l1", clientId: "c1", categoryId: "cat1", createdAt: creada, vendedoraUserId: DUENA, eventStartsAt: ar("2027-03-14T21:00:00") });
+  B.agregar("fotofficeConsultaCategoria", { id: "cat1", workspaceId: WS, name: "XV", group: "Eventos" });
+  B.agregar("fotofficePresupuesto", { id: "p1", workspaceId: WS, consultaLeadId: "l1", clientId: "c1", status: "VISTO", currentVersionId: "v1", acceptedVersionId: null, validUntil: dia("2027-01-20"), createdAt: creada });
+  B.agregar("fotofficePresupuestoVersion", { id: "v1", workspaceId: WS, presupuestoId: "p1", number: 1, items: [], totals: {}, sentAt: ar("2026-12-15T10:00:00") });
+  for (const n of [1, 2, 3]) B.agregar("fotofficePresupuestoVista", { id: `vi${n}`, workspaceId: WS, versionId: "v1", viewedAt: ar(`2026-12-1${5 + n}T15:00:00`) });
+  B.agregar("fotofficeWorkspaceBranding", { workspaceId: WS, publicSlug: "dnx", commercialName: "DNX Estudio" });
+  if (conChatAbierto) B.agregar("fotofficeWaChat", { id: "ch1", workspaceId: WS, canal: "WHATSAPP", waId: waIdDe("341 555-1001"), clientId: "c1", estado: "BOT", ultimoEntranteEn: hace(2), ultimoMensajeEn: hace(2) });
+  B.agregar("fotofficeSeguimiento", {
+    id: "seg1", workspaceId: WS, consultaLeadId: "l1", presupuestoId: "p1", versionId: "v1", duenaUserId: DUENA, paso: 1, texto: "Hola Laura, ¿cómo estás?",
+    dia: dia("2026-12-22"), venceEn: new Date(AHORA.getTime() + 30 * HORA), creadaEn: hace(2), ...d,
+  });
+  // El agente se enciende con su responsable (Ruling 21).
+  responsable("SEGUIMIENTO", SABI);
+}
+
+describe("aprobacionesDe: seguimiento de consultas", () => {
+  beforeEach(() => {
+    vi.stubEnv("PRESUPUESTO_TOKEN_SECRET", "clave-de-prueba");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.fotoffice.test");
+  });
+
+  it("la ve su dueña (no otra), y al cambiar la dueña pasa a la nueva", async () => {
+    seguimientoDeLaura();
+    const [item] = await de(DUENA);
+    expect(item).toMatchObject({
+      agente: "SEGUIMIENTO", tipo: "SEGUIMIENTO", id: "seg1", paso: 1, titulo: "Seguimiento a Laura Gómez (paso 1)",
+      detalle: "XV · evento el 14/03 · vio el presupuesto 3 veces", botonPrincipal: "✅ Aprobar y enviar", via: "TEXTO", presupuestoVencido: false,
+      enlace: null, vencida: false, responsableNombre: "Sabi", creadaEn: hace(2).toISOString(),
+    });
+    expect(item!.contenido).toContain("Hola Laura, ¿cómo estás?\n\nhttps://app.fotoffice.test/w/dnx/presupuesto/");
+    expect(item!.motivos).toBeUndefined();
+    expect(await ids(OTRA_DUENA)).toEqual([]);
+    expect(await ids(DANIEL)).toEqual([]);
+
+    await (B.prisma.fotofficeSeguimiento as Modelo).updateMany({ where: { id: "seg1" }, data: { duenaUserId: OTRA_DUENA } });
+    expect(await ids(DUENA)).toEqual([]);
+    expect(await ids(OTRA_DUENA)).toEqual(["seg1"]);
+  });
+
+  it("una consulta sin dueña: la ve la responsable del agente, con «Consulta sin dueña» en el título", async () => {
+    seguimientoDeLaura({ duenaUserId: SABI });
+    B.datos.fotofficeConsulta[0]!.vendedoraUserId = null;
+    const [item] = await de(SABI);
+    expect(item).toMatchObject({ id: "seg1", titulo: "Consulta sin dueña · Seguimiento a Laura Gómez (paso 1)" });
+    expect(await ids(DUENA)).toEqual([]);
+  });
+
+  it("lo de otra dueña no se arma: sólo se lee la lista, no el contexto de cada seguimiento", async () => {
+    seguimientoDeLaura();
+    const original = B.tablas.fotofficeSeguimiento.findUnique;
+    const armados = vi.fn(original);
+    B.tablas.fotofficeSeguimiento.findUnique = armados;
+    try {
+      expect(await ids(OTRA_DUENA)).toEqual([]);
+      expect(await ids(DANIEL)).toEqual([]);
+      expect(armados).not.toHaveBeenCalled();
+      expect(await ids(DUENA)).toEqual(["seg1"]);
+      expect(armados).toHaveBeenCalled();
+    } finally {
+      B.tablas.fotofficeSeguimiento.findUnique = original;
+    }
+  });
+
+  it("los arma de a tandas de 5 como mucho", async () => {
+    seguimientoDeLaura();
+    for (let n = 2; n <= 12; n++) {
+      B.agregar("fotofficeSeguimiento", {
+        id: `seg${n}`, workspaceId: WS, consultaLeadId: "l1", presupuestoId: "p1", versionId: "v1", duenaUserId: DUENA, paso: 1, texto: "Hola",
+        dia: dia(`2026-12-${String(n).padStart(2, "0")}`), venceEn: new Date(AHORA.getTime() + 30 * HORA), creadaEn: hace(2),
+      });
+    }
+    const original = B.tablas.fotofficeSeguimiento.findUnique;
+    let enCurso = 0;
+    let maximo = 0;
+    B.tablas.fotofficeSeguimiento.findUnique = (async (a: unknown) => {
+      maximo = Math.max(maximo, ++enCurso);
+      await new Promise((r) => setTimeout(r, 1));
+      enCurso--;
+      return original(a as never);
+    }) as typeof original;
+    try {
+      expect(await ids(DUENA)).toHaveLength(12);
+      expect(maximo).toBeLessThanOrEqual(5);
+    } finally {
+      B.tablas.fotofficeSeguimiento.findUnique = original;
+    }
+  });
+
+  it("vencida sin resolver, la ve también el respaldo", async () => {
+    seguimientoDeLaura({ venceEn: hace(1) });
+    expect((await de(DANIEL)).map((i) => [i.id, i.vencida, i.responsableNombre])).toEqual([["seg1", true, "Sabi"]]);
+  });
+
+  it("con la ventana cerrada muestra la plantilla de Meta", async () => {
+    seguimientoDeLaura({}, false);
+    const [item] = await de(DUENA);
+    expect(item!.via).toBe("PLANTILLA");
+    expect(item!.contenido).toMatch(/^Plantilla de Meta/);
+  });
+
+  it("el paso 3 pregunta si se da por perdida y trae los motivos activos del espacio", async () => {
+    seguimientoDeLaura({ paso: 3, texto: "" });
+    B.agregar("fotofficeLossReason", { id: "mr2", workspaceId: WS, name: "Fecha ocupada", order: 2 });
+    B.agregar("fotofficeLossReason", { id: "mr1", workspaceId: WS, name: "Precio", order: 1 });
+    B.agregar("fotofficeLossReason", { id: "mr3", workspaceId: WS, name: "Viejo", order: 3, isActive: false });
+    B.agregar("fotofficeLossReason", { id: "mr4", workspaceId: "otro", name: "Ajeno", order: 0 });
+    const [item] = await de(DUENA);
+    expect(item).toMatchObject({
+      titulo: "¿Damos por perdida la consulta de Laura Gómez?", contenido: null, botonPrincipal: "🗓 Seguir 7 días más",
+      motivos: [{ id: "mr1", nombre: "Precio" }, { id: "mr2", nombre: "Fecha ocupada" }],
+    });
+  });
+
+  it("cargarMiDia suma sus avisos de consultas, para cada persona", async () => {
+    seguimientoDeLaura();
+    B.agregar("client", { id: "c2", workspaceId: WS, firstName: "Juan", lastName: "Paz", businessName: null });
+    B.agregar("serviceSalesLead", { id: "l2", workspaceId: WS, name: "Lead 2", status: "NEW", createdAt: ar("2026-12-18T10:00:00") });
+    B.agregar("fotofficeConsulta", { id: "fc2", workspaceId: WS, leadId: "l2", clientId: "c2", categoryId: "cat1", createdAt: ar("2026-12-18T10:00:00"), vendedoraUserId: DUENA });
+    const suya = await cargarMiDia({ workspaceId: WS, userId: DUENA, esAdmin: false }, AHORA);
+    expect(suya.avisosSeguimiento).toEqual(["Mandale presupuesto a Juan Paz (consulta del 18/12)"]);
+    expect((await cargarMiDia({ workspaceId: WS, userId: OTRA_DUENA, esAdmin: false }, AHORA)).avisosSeguimiento).toEqual([]);
   });
 });

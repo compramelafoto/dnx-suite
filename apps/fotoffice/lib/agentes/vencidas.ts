@@ -5,23 +5,23 @@ import { aprobacionesVencidas } from "../mi-dia/aprobaciones";
 import type { ItemAprobacion } from "../mi-dia/vista";
 import type { DepsTelegramApi, TecladoTelegram } from "../telegram/api";
 import { destinoAgentes, mandarMensaje, registrarMensaje } from "./canal";
+import { tecladoDeCobranza } from "./cobranzas/mensaje";
 import { espacioDeLosAgentes } from "./espacio";
+import { enHorarioDeAvisos } from "./horario";
 import { escaparHtml, tecladoDePropuesta } from "./periodista/mensaje";
 import { tecladoDeSaludo } from "./saludos/mensaje";
+import { tecladoDeSeguimiento } from "./seguimiento/mensaje";
 import { refHilo, refModelo, tecladoModelo, tecladoRespuesta } from "./vendedor/botones";
 
 /**
  * Lo que se venció sin aprobar le llega a Daniel, una sola vez, con los mismos botones que tenía
- * la responsable. Lo de un agente sin responsable no se avisa: ya le había llegado a él.
+ * la responsable (o la dueña de la consulta, en Seguimiento). Lo de un agente sin responsable no se avisa: ya le había llegado a él.
  * Para no mandar una ráfaga: sólo lo vencido en las últimas 24 horas (lo más viejo queda en su
  * «Mi día»), hasta 5 por corrida y nunca de noche. Lo corre el cron de «Mi día».
  */
 
 const VENTANA_MS = 24 * 3_600_000;
 export const AVISOS_POR_CORRIDA = 5;
-/** Se avisa de 8:00 a 20:59, hora argentina (en minutos desde la medianoche). */
-const DESDE_MINUTO = 8 * 60;
-const HASTA_MINUTO = 21 * 60;
 
 /** Con qué `refId` se anota (el mismo de la propuesta) y qué botones lleva. */
 function deQuienEs(item: ItemAprobacion): { refId: string; teclado: TecladoTelegram } {
@@ -34,6 +34,10 @@ function deQuienEs(item: ItemAprobacion): { refId: string; teclado: TecladoTeleg
       return { refId: refHilo(item.id), teclado: tecladoRespuesta(item.id, { conPropuesta: item.contenido !== null }) };
     case "SALUDO":
       return { refId: item.id, teclado: tecladoDeSaludo(item.id) };
+    case "COBRANZA":
+      return { refId: item.id, teclado: tecladoDeCobranza(item.id, item.paso ?? 1, { copiar: item.copiar !== undefined }) };
+    case "SEGUIMIENTO":
+      return { refId: item.id, teclado: tecladoDeSeguimiento(item.id, item.paso ?? 1, { vencido: item.presupuestoVencido ?? false, via: item.via ?? "TEXTO" }) };
   }
 }
 
@@ -47,8 +51,8 @@ export async function avisarVencidas(workspaceId: string, ahora: Date, deps: { t
   const total = { avisadas: 0 };
   // El bot de agentes vive en el espacio de los agentes: lo de otro espacio queda en su «Mi día».
   if (workspaceId !== espacioDeLosAgentes()) return total;
-  const { minuto } = diaYMinuto(ahora);
-  if (minuto < DESDE_MINUTO || minuto >= HASTA_MINUTO) return total;
+  // Se avisa de 8:00 a 20:59, hora argentina.
+  if (!enHorarioDeAvisos(ahora)) return total;
   const vencidas = (await aprobacionesVencidas(workspaceId, ahora)).filter((i) => new Date(i.venceEn).getTime() > ahora.getTime() - VENTANA_MS);
   if (vencidas.length === 0) return total;
   const destino = await destinoAgentes();

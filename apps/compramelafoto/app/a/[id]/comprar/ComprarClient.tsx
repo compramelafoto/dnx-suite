@@ -444,6 +444,23 @@ export default function ComprarClient() {
     return labPricing;
   }
 
+  /**
+   * Una impresa siempre lleva su producto: sin él quedaba el «Brillo» inicial, aunque el
+   * fotógrafo sólo venda mate (pasaba si los productos cargaban antes que las fotos).
+   */
+  function conProductoPorDefecto(item: Item): Item {
+    if ((item.tipo || "digital") !== "impresa" || item.productName) return item;
+    const pick = pickDefaultProduct(item.size, getPricingForItem(item).products ?? labProducts);
+    if (!pick) return item;
+    return {
+      ...item,
+      productId: pick.id,
+      productName: normalizeProductName(pick.name),
+      ...(pick.size ? { size: pick.size } : {}),
+      ...(pick.acabado ? { finish: pick.acabado.toUpperCase() as Finish } : {}),
+    };
+  }
+
   function getItemBasePrice(item: Item) {
     const pricing = getPricingForItem(item);
     const product = findProductForItem(item, pricing.products || []);
@@ -1197,7 +1214,7 @@ export default function ComprarClient() {
           };
         });
         if (merged.length > 0) {
-          setItems(merged);
+          setItems(merged.map(conProductoPorDefecto));
           return;
         }
       } catch {}
@@ -1240,7 +1257,7 @@ export default function ComprarClient() {
         sellPrint: sp,
       };
     });
-    setItems(newItems);
+    setItems(newItems.map(conProductoPorDefecto));
   }, [photos, albumId, pricingLoaded, labPricing.basePrices, albumPricing]);
 
   // Guardar items en sessionStorage cuando cambien

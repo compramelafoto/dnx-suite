@@ -1,17 +1,23 @@
 import "server-only";
 import type { prisma, Prisma } from "@repo/db";
+import { consultaAbiertaDelCliente, duenaDe } from "@/lib/consultas/duena";
 
 type Tx = Prisma.TransactionClient;
 
 /**
- * El vendedor/a para un presupuesto NUEVO del cliente: quien tomó su consulta de evento desde
+ * El vendedor/a para un presupuesto NUEVO del cliente. Primero, la dueña de la consulta del
+ * presupuesto (`leadId`); nunca la de otra consulta. Sin `leadId`, la de la consulta abierta más
+ * reciente. Si no hay, quien tomó su consulta de evento desde
  * «Disponibles» y la sigue atendiendo (chat en HUMANO y asignado a esa misma persona); la toma
  * más reciente si hubo varias. Un chat resuelto, devuelto al bot o derivado a otra persona ya no
  * cuenta: si el cliente vuelve a comprar otra cosa más adelante, no es venta de nadie. Los
  * presupuestos que ya quedaron atados conservan su vendedor/a sin límite de tiempo (eso no se
  * mira acá). null si no hay.
  */
-export async function vendedorDelCliente(db: Tx | typeof prisma, workspaceId: string, clientId: string): Promise<number | null> {
+export async function vendedorDelCliente(db: Tx | typeof prisma, workspaceId: string, clientId: string, leadId?: string): Promise<number | null> {
+  const consulta = leadId ?? (await consultaAbiertaDelCliente(db, workspaceId, clientId));
+  const duena = consulta === null ? null : await duenaDe(db, workspaceId, consulta);
+  if (duena !== null) return duena;
   // `vendedorUserId` y `tomadoEn` son columnas nuevas (cast por si el cliente de Prisma local está generado sin ellas); la migración tiene que estar aplicada antes del deploy.
   const chats = (await db.fotofficeWaChat.findMany({
     where: {

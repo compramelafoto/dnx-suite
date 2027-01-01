@@ -1,22 +1,9 @@
 import { duracionLegible, horaLegible } from "@/lib/equipo/fechas";
-import type { HorarioDelDia } from "@/lib/equipo/horario";
-import { MOTIVOS_CAMBIO } from "@/lib/equipo/horario";
+import { textoHorario } from "@/lib/equipo/horario";
 import { ETIQUETAS_ESTADO, type Jornada } from "@/lib/equipo/jornada";
 import { demoraFrenteAlHorario, type Llegada } from "@/lib/equipo/ingreso";
 
-/** Texto del horario fijo de un día. */
-export function textoHorario(h: HorarioDelDia): string {
-  const franjas = h.franjas.map((f) => `${horaLegible(f.inicioMin)} a ${horaLegible(f.finMin)}`).join(" y ");
-  const base =
-    h.origen === "NO_TRABAJA"
-      ? `No trabaja${h.motivo ? ` (${MOTIVOS_CAMBIO[h.motivo].toLowerCase()})` : ""}`
-      : h.origen === "SABADO_LIBRE"
-        ? "Sábado libre"
-        : h.origen === "SIN_HORARIO"
-          ? "Sin horario"
-          : `${franjas}${h.origen === "CAMBIO" ? " (cambio puntual)" : ""}`;
-  return h.feriado ? `${base} · Feriado: ${h.feriado}` : base;
-}
+export { textoHorario };
 
 /** Las diferencias frente al horario, sólo las que superan la tolerancia (las demás, en gris). */
 export function Diferencias({ j }: { j: Jornada }) {

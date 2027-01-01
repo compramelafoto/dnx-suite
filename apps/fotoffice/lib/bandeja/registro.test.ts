@@ -13,6 +13,7 @@ const P = B.prisma as Record<string, any>;
 
 const { aplicarEventos, clienteDelTelefono } = await import("./registro");
 const { META_APP_ID } = await import("./coexistencia");
+const { notaDeContesto, notaDeContestoSinDuena } = await import("../agentes/seguimiento/mensaje");
 
 const AHORA = new Date("2026-10-09T15:00:00.000Z");
 const min = (n: number) => new Date(AHORA.getTime() + n * 60_000);
@@ -695,5 +696,169 @@ describe("aplicarEventos: anuncio de Meta", () => {
     expect(chats()[0].anuncioId).toBe("999");
     await aplicarEventos([entrante({ waMessageId: "wamid.a4" })], AHORA);
     expect(chats()[0].anuncioId).toBe("999");
+  });
+});
+
+describe("aplicarEventos: el cliente contesta un seguimiento", () => {
+  const DIA = 1440;
+  const DUENA = 995;
+
+  const RESP = 997;
+  const tablas = ["fotofficeSeguimiento", "fotofficeConsulta", "serviceSalesLead", "workspaceMembership", "user", "fotofficeMiDiaAjustes", "fotofficeAgenteResponsable"] as const;
+  beforeEach(() => {
+    for (const t of tablas) B.datos[t].length = 0;
+    // El agente encendido: agentes vigentes y su responsable de SEGUIMIENTO (Ruling 21).
+    B.agregar("fotofficeMiDiaAjustes", { workspaceId: WS, encendido: true, encendidoDesde: new Date("2026-10-01T00:00:00Z"), respaldoUserId: 1, agentesEncendido: true });
+    B.agregar("fotofficeAgenteResponsable", { id: "r-seg", workspaceId: WS, agente: "SEGUIMIENTO", userId: RESP, plazoHoras: null });
+    B.agregar("workspaceMembership", { id: "m-resp", workspaceId: WS, userId: RESP, role: "WORKSPACE_MEMBER" });
+  });
+
+  async function preparar(
+    p: {
+      chat?: Record<string, unknown>; hace?: number; seguimiento?: Record<string, unknown> | null;
+      vendedora?: number; lead?: string;
+    } = {},
+  ) {
+    await P.user.create({ data: { id: DUENA, name: "Sabi", email: "sabi@dnx.test" } });
+    await P.client.create({ data: { id: "cli1", workspaceId: WS, firstName: "Lucía", lastName: "Gómez", phone: "3413419869" } });
+    await P.serviceSalesLead.create({ data: { id: "lead1", workspaceId: WS, name: "Lucía", status: p.lead ?? "QUOTED" } });
+    await P.fotofficeConsulta.create({ data: { workspaceId: WS, leadId: "lead1", clientId: "cli1", vendedoraUserId: p.vendedora ?? DUENA } });
+    if (p.seguimiento !== null) {
+      await P.fotofficeSeguimiento.create({
+        data: {
+          workspaceId: WS, consultaLeadId: "lead1", presupuestoId: "p1", versionId: "v1", duenaUserId: DUENA, paso: 1,
+          estado: "ENVIADA", via: "PLANTILLA", resueltaEn: min(-(p.hace ?? 2) * DIA), ...p.seguimiento,
+        },
+      });
+    }
+    await P.fotofficeWaChat.create({
+      data: { workspaceId: WS, canal: "WHATSAPP", waId: WA, clientId: "cli1", estado: "BOT", ultimoMensajeEn: min(-600), ...p.chat },
+    });
+  }
+  const sistema = () => mensajes().filter((m) => m.direccion === "SISTEMA");
+
+  it("el chat pasa a la dueña, con la nota, y el bot no contesta", async () => {
+    await preparar({ chat: { botPausadoHasta: min(60) } });
+    const r = await aplicarEventos([entrante()], AHORA);
+    expect(chats()[0]).toMatchObject({
+      estado: "HUMANO", asignadoUserId: DUENA, derivadoSinVerUserId: DUENA, botPausadoHasta: null,
+      noLeidos: 1, ultimoEntranteEn: min(-1),
+    });
+    expect(sistema()).toHaveLength(1);
+    expect(sistema()[0]).toMatchObject({ autor: "SISTEMA", texto: notaDeContesto("Lucía Gómez", "Sabi") });
+    expect(r.paraElBot).toEqual([]);
+    expect(r.paraTelegram).toEqual([{ workspaceId: WS, chatId: chats()[0].id, mensajeId: mensajes()[0].id }]);
+  });
+
+  it("un chat resuelto se reabre directamente con la dueña", async () => {
+    await preparar({ chat: { estado: "RESUELTO", resueltoPorUserId: 7 } });
+    await aplicarEventos([entrante()], AHORA);
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: DUENA, resueltoPorUserId: null });
+    expect([...sistema()].sort((a, b) => (a.createdAt as Date).getTime() - (b.createdAt as Date).getTime()).map((m) => m.texto)).toEqual(["Se reabrió con un mensaje nuevo", notaDeContesto("Lucía Gómez", "Sabi")]);
+  });
+
+  it("sólo el primer mensaje: si la dueña lo devuelve al bot, el siguiente no lo vuelve a pasar", async () => {
+    await preparar();
+    await aplicarEventos([entrante()], AHORA);
+    Object.assign(chats()[0], { estado: "BOT", asignadoUserId: null, derivadoSinVerUserId: null });
+    const r = await aplicarEventos([entrante({ waMessageId: "wamid.2", en: min(-0.5) })], AHORA);
+    expect(chats()[0]).toMatchObject({ estado: "BOT", asignadoUserId: null });
+    expect(sistema()).toHaveLength(1);
+    expect(r.paraElBot).toEqual([chats()[0].id]);
+  });
+
+  it("si el pase falla, el mensaje entrante igual queda guardado y lo atiende quien correspondía", async () => {
+    await preparar();
+    const original = B.tablas.fotofficeSeguimiento.findMany;
+    B.tablas.fotofficeSeguimiento.findMany = async () => {
+      throw new Error("sin tabla");
+    };
+    const log = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    try {
+      const r = await aplicarEventos([entrante()], AHORA);
+      expect(r).toMatchObject({ aplicados: 1, fallidos: 0, paraElBot: [chats()[0].id] });
+      expect(mensajes().map((m) => m.waMessageId)).toEqual(["wamid.1"]);
+      expect(chats()[0]).toMatchObject({ estado: "BOT", noLeidos: 1 });
+      expect(log).toHaveBeenCalledWith(expect.stringContaining("pasar el chat a la dueña"), expect.objectContaining({ workspaceId: WS, chatId: chats()[0].id }));
+    } finally {
+      B.tablas.fotofficeSeguimiento.findMany = original;
+      log.mockRestore();
+    }
+  });
+
+  it("el segundo mensaje no repite la nota", async () => {
+    await preparar();
+    await aplicarEventos([entrante(), entrante({ waMessageId: "wamid.2", en: min(-0.5) })], AHORA);
+    expect(sistema()).toHaveLength(1);
+  });
+
+  it.each([
+    ["el chat lo tiene otra persona", { chat: { estado: "HUMANO", asignadoUserId: 997 } }],
+    ["ya lo tiene la dueña", { chat: { estado: "HUMANO", asignadoUserId: DUENA } }],
+    ["no hay seguimiento enviado", { seguimiento: null }],
+    ["el seguimiento es de hace 31 días", { hace: 31 }],
+    ["salió por correo", { seguimiento: { via: "CORREO" } }],
+    ["se copió", { seguimiento: { via: "COPIA" } }],
+    ["sigue pendiente", { seguimiento: { estado: "PENDIENTE", via: null, resueltaEn: null } }],
+    ["la consulta está cerrada", { lead: "LOST" }],
+    ["la dueña cambió", { vendedora: 996 }],
+    ["otra persona tiene una toma activa sin asignar", { chat: { estado: "HUMANO", tomadoEn: min(-60), vendedorUserId: 997 } }],
+  ] as const)("sin cambios si %s", async (_, caso) => {
+    await preparar(caso as Parameters<typeof preparar>[0]);
+    const antes = { estado: chats()[0].estado, asignadoUserId: chats()[0].asignadoUserId ?? null };
+    await aplicarEventos([entrante()], AHORA);
+    expect({ estado: chats()[0].estado, asignadoUserId: chats()[0].asignadoUserId ?? null }).toEqual(antes);
+    expect(sistema()).toHaveLength(0);
+  });
+
+  it("con los agentes vigentes pero sin responsable de SEGUIMIENTO no pasa el chat (ni abre la transacción del pase)", async () => {
+    B.datos.fotofficeAgenteResponsable.length = 0;
+    await preparar();
+    const original = B.tablas.fotofficeSeguimiento.findMany;
+    const leidos = vi.fn(original);
+    B.tablas.fotofficeSeguimiento.findMany = leidos;
+    try {
+      const r = await aplicarEventos([entrante()], AHORA);
+      expect(chats()[0]).toMatchObject({ estado: "BOT" });
+      expect(chats()[0].asignadoUserId ?? null).toBeNull();
+      expect(sistema()).toHaveLength(0);
+      expect(r.paraElBot).toEqual([chats()[0].id]);
+      expect(leidos).not.toHaveBeenCalled();
+    } finally {
+      B.tablas.fotofficeSeguimiento.findMany = original;
+    }
+  });
+
+  it("consulta sin dueña: el chat no pasa a nadie, queda en Disponibles con la nota y lo atiende el bot", async () => {
+    await preparar({ seguimiento: { duenaUserId: RESP } });
+    B.datos.fotofficeConsulta[0]!.vendedoraUserId = null;
+    const r = await aplicarEventos([entrante()], AHORA);
+    expect(chats()[0]).toMatchObject({ estado: "BOT", motivoPase: "EVENTO", botPausadoHasta: null });
+    expect(chats()[0].asignadoUserId ?? null).toBeNull();
+    expect(B.datos.fotofficeConsulta[0]!.vendedoraUserId).toBeNull();
+    expect(sistema().map((m) => m.texto)).toEqual([notaDeContestoSinDuena("Lucía Gómez")]);
+    expect(r.paraElBot).toEqual([chats()[0].id]);
+    expect(r.paraTelegram).toEqual([]);
+  });
+
+  it("consulta sin dueña con el bot pausado por el envío: igual vuelve a Disponibles y el bot contesta", async () => {
+    await preparar({ seguimiento: { duenaUserId: RESP }, chat: { estado: "HUMANO", botPausadoHasta: min(60) } });
+    B.datos.fotofficeConsulta[0]!.vendedoraUserId = null;
+    const r = await aplicarEventos([entrante()], AHORA);
+    expect(chats()[0]).toMatchObject({ estado: "BOT", motivoPase: "EVENTO", botPausadoHasta: null });
+    expect(r.paraElBot).toEqual([chats()[0].id]);
+  });
+
+  it("consulta sin dueña: sólo el primer mensaje deja la nota", async () => {
+    await preparar({ seguimiento: { duenaUserId: RESP } });
+    B.datos.fotofficeConsulta[0]!.vendedoraUserId = null;
+    await aplicarEventos([entrante(), entrante({ waMessageId: "wamid.2", en: min(-0.5) })], AHORA);
+    expect(sistema()).toHaveLength(1);
+  });
+
+  it("un eco (contestó el estudio) no lo pasa a la dueña", async () => {
+    await preparar();
+    await aplicarEventos([eco()], AHORA);
+    expect(chats()[0].asignadoUserId ?? null).not.toBe(DUENA);
   });
 });

@@ -206,7 +206,7 @@ export async function crearPresupuesto(
     return await prisma.$transaction(async (tx) => {
       // Si alguien tomó la consulta de evento del cliente desde «Disponibles», la venta es suya:
       // queda como vendedor/a y también como responsable (le llegan el seguimiento y los avisos).
-      const vendedor = await vendedorDelCliente(tx, workspaceId, consulta.clientId);
+      const vendedor = await vendedorDelCliente(tx, workspaceId, consulta.clientId, consulta.leadId);
       const p = await tx.fotofficePresupuesto.create({
         data: {
           workspaceId,

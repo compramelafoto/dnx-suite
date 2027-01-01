@@ -8002,6 +8002,10 @@ model Workspace {
   fotofficeVigiaAjustes          FotofficeVigiaAjustes?
   fotofficeVigiaAvisos           FotofficeVigiaAviso[]
   fotofficePropuestas            FotofficePropuesta[]
+  fotofficeConectorAjustes       FotofficeConectorAjustes?
+  fotofficeConectorPersonas      FotofficeConectorPersona[]
+  fotofficeConectorConexiones    FotofficeConectorConexion[]
+  fotofficeConectorRegistros     FotofficeConectorRegistro[]
   fotofficeMiDiaAjustes          FotofficeMiDiaAjustes?
   fotofficeRolesEquipo           FotofficeRolEquipo[]
   fotofficeTarjetasAjustes       FotofficeTarjetasAjustes?
@@ -8012,6 +8016,8 @@ model Workspace {
   fotofficeAgentesResponsables   FotofficeAgenteResponsable[]
   fotofficeAgentesMensajes       FotofficeAgenteMensaje[]
   fotofficeSaludos               FotofficeSaludo[]
+  fotofficeCobranzas             FotofficeCobranza[]
+  fotofficeSeguimientos          FotofficeSeguimiento[]
   clientAudits                   ClientAudit[]
   productStoreListings           ProductStoreListing[]
   storeSettings                  StoreSettings?
@@ -22119,6 +22125,8 @@ model FotofficeConsulta {
   guests            Int?
   partnerOneName    String?
   partnerTwoName    String?
+  /// La dueña de la consulta: quien la vende y cobra la comisión (agente de Seguimiento). Sin FK.
+  vendedoraUserId   Int?
   createdAt         DateTime  @default(now())
   updatedAt         DateTime  @updatedAt
 
@@ -22134,6 +22142,7 @@ model FotofficeConsulta {
   @@index([workspaceId, categoryId])
   @@index([workspaceId, originId])
   @@index([workspaceId, eventStartsAt])
+  @@index([workspaceId, vendedoraUserId])
 }
 
 /// Categoría de consulta de una organización. group: BODA | EVENTO | TRABAJO_CON_FECHA | TRABAJO_SIN_FECHA (CHECK en el SQL).
@@ -22482,6 +22491,7 @@ model FotofficePresupuesto {
   acceptedVersion FotofficePresupuestoVersion?  @relation("FotofficePresupuestoAceptado", fields: [acceptedVersionId], references: [id], onDelete: SetNull)
   versions        FotofficePresupuestoVersion[] @relation("FotofficePresupuestoVersiones")
   pedido          FotofficePedido?
+  seguimientos    FotofficeSeguimiento[]
 
   @@index([workspaceId, status])
   @@index([workspaceId, consultaLeadId])
@@ -22703,6 +22713,7 @@ model FotofficePedido {
   digitalizacionEntrega DigitalizacionEntrega?
   digitalizacionCargos  DigitalizacionCargo[]
   clfVinculo            FotofficeClfVinculo?
+  cobranzas             FotofficeCobranza[]
 
   @@unique([workspaceId, number])
   @@index([workspaceId, status])
@@ -31824,7 +31835,7 @@ model FotofficeMiDiaResumen {
 model FotofficeAgenteResponsable {
   id          String   @id @default(cuid())
   workspaceId String
-  /// PERIODISTA | VENDEDOR | SALUDOS
+  /// PERIODISTA | VENDEDOR | SALUDOS | COBRANZAS
   agente      String
   /// User.id, sin relación. Nulo = sin responsable asignado.
   userId      Int?
@@ -31841,7 +31852,7 @@ model FotofficeAgenteResponsable {
 model FotofficeAgenteMensaje {
   id          String   @id @default(cuid())
   workspaceId String
-  /// PERIODISTA | VENDEDOR | SALUDOS
+  /// PERIODISTA | VENDEDOR | SALUDOS | COBRANZAS
   agente      String
   /// Id de lo que se propone (sin relación: la tabla depende del agente).
   refId       String
@@ -31882,6 +31893,75 @@ model FotofficeSaludo {
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
 
   @@unique([workspaceId, clientId, fechaEvento, anio])
+}
+
+/// El aviso de cobranza propuesto por las cuotas vencidas de un pedido (agente de Cobranzas).
+model FotofficeCobranza {
+  id                  String    @id @default(cuid())
+  workspaceId         String
+  pedidoId            String
+  /// Ids de las cuotas vencidas que entran en el aviso.
+  cuotaIds            Json
+  montoArs            Decimal   @db.Decimal(12, 2)
+  /// Vencimiento (fecha de Argentina) desde el que se cuentan los pasos.
+  vencimientoBase     DateTime  @db.Date
+  /// 1 recordatorio | 2 segundo aviso | 3 llamado
+  paso                Int
+  /// TEXTO | PLANTILLA (cómo salió; null mientras no salió)
+  via                 String?
+  texto               String    @default("")
+  /// PENDIENTE | ENVIADA | DESCARTADA | PAGADA | VENCIDA
+  estado              String    @default("PENDIENTE")
+  error               String?
+  correcciones        Int       @default(0)
+  correccionesPedidas Json      @default("[]")
+  venceEn             DateTime
+  creadaEn            DateTime  @default(now())
+  resueltaEn          DateTime?
+  /// User.id, sin relación.
+  resueltaPor         Int?
+  /// Cuándo se le avisó a Daniel; null si no hizo falta o todavía no.
+  avisoDaniel         DateTime?
+
+  workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  pedido    FotofficePedido @relation(fields: [pedidoId], references: [id], onDelete: Cascade)
+
+  @@unique([pedidoId, vencimientoBase, paso])
+  @@index([workspaceId, estado])
+}
+
+/// El seguimiento propuesto para una consulta con un presupuesto sin respuesta (agente de Seguimiento).
+model FotofficeSeguimiento {
+  id                  String    @id @default(cuid())
+  workspaceId         String
+  consultaLeadId      String
+  presupuestoId       String
+  versionId           String
+  duenaUserId         Int
+  /// 1 seguimiento | 2 segundo seguimiento | 3 ¿perdida?
+  paso                Int
+  /// TEXTO | PLANTILLA | CORREO | COPIA (cómo salió; null mientras no salió o en el paso 3)
+  via                 String?
+  texto               String    @default("")
+  /// PENDIENTE | ENVIADA | DESCARTADA | PERDIDA | POSPUESTA | YA_NO_HACE_FALTA | VENCIDA
+  estado              String    @default("PENDIENTE")
+  error               String?
+  correcciones        Int       @default(0)
+  correccionesPedidas Json      @default("[]")
+  /// Día argentino de creación: con versionId y paso evita dos propuestas iguales el mismo día.
+  dia                 DateTime  @db.Date
+  venceEn             DateTime
+  creadaEn            DateTime  @default(now())
+  resueltaEn          DateTime?
+  /// User.id, sin relación.
+  resueltaPor         Int?
+
+  workspace   Workspace            @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  presupuesto FotofficePresupuesto @relation(fields: [presupuestoId], references: [id], onDelete: Cascade)
+
+  @@unique([versionId, paso, dia])
+  @@index([workspaceId, estado])
+  @@index([workspaceId, consultaLeadId])
 }
 
 /// Tarjetas souvenir automáticas: el interruptor y quiénes las aprueban en cada espacio.
@@ -31946,6 +32026,59 @@ model FotofficeVigiaAjustes {
   updatedAt      DateTime  @updatedAt
 
   workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+/// Conector de FOTOFFICE para Claude: el interruptor del estudio (lo cambia dueño o administrador).
+model FotofficeConectorAjustes {
+  workspaceId String   @unique
+  encendido   Boolean  @default(false)
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+}
+
+/// Quiénes del equipo pueden usar Claude. Dueño y administradores no necesitan fila.
+model FotofficeConectorPersona {
+  id          String   @id @default(cuid())
+  workspaceId String
+  /// User.id, sin relación.
+  userId      Int
+  habilitada  Boolean  @default(false)
+  updatedAt   DateTime @updatedAt
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([workspaceId, userId])
+}
+
+/// Con qué estudio trabaja cada conexión de Claude (programa + persona). Las tablas McpOAuth* son
+/// compartidas con otras aplicaciones y no saben de estudios.
+model FotofficeConectorConexion {
+  id          String   @id @default(cuid())
+  /// McpOAuthClient.id y User.id, sin relación.
+  clientId    String
+  userId      Int
+  workspaceId String
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@unique([clientId, userId])
+  @@index([workspaceId])
+}
+
+/// Qué cambió cada persona desde Claude. Las consultas no se registran.
+model FotofficeConectorRegistro {
+  id          String   @id @default(cuid())
+  workspaceId String
+  userId      Int
+  herramienta String
+  detalle     String
+  createdAt   DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+
+  @@index([workspaceId, createdAt])
 }
 
 /// Un aviso ya mandado (o reservado): la clave única impide repetirlo aunque corran dos tareas a la vez.

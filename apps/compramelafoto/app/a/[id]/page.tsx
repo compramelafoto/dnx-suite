@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
 import { findAgencyAlbumGate } from "@/lib/agencies/queries";
+import { albumPermiteSubirFoto } from "@/lib/photo/subir-foto-en-vez-de-selfie";
 import { Prisma, Role } from "@/lib/prisma";
 import { debeEmpezarPorLosProductos } from "@/lib/compra-directa/empezar-por-productos";
 import { notFound, permanentRedirect, redirect } from "next/navigation";
@@ -851,6 +852,7 @@ export default async function Page({
             }}
             galleryPricing={galleryPricing}
             invitarPorPromociones={esAlbumDeAgencia}
+            permitirSubirFoto={albumPermiteSubirFoto(album.id)}
             enablePrintedPhotos={(album as { enablePrintedPhotos?: boolean }).enablePrintedPhotos !== false}
             publicSlug={album.publicSlug ?? null}
             hasPublicReadyVideos={hasPublicReadyVideos}

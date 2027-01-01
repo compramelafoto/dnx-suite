@@ -35,6 +35,7 @@ import {
   PASOS_EMBUDO,
   contarPorPaso,
   disenosParaRevisar,
+  pedidosParaMandar,
   esPasoEmbudo,
   packsPendientesPorAlbum,
   separarPorCanjear,
@@ -518,7 +519,7 @@ export default function FotografoEscuelasPedidosPage() {
 
   /** Por canjear · secundaria: el link personal de nuevo, a cada familia elegida. */
   async function reenviarLink() {
-    const packs = elegidas.filter((o) => o.kind === "PACK_EXTERNO" && !o.isDemo);
+    const packs = [...packsPendientesPorAlbum(elegidas).values()].flat();
     const demos = elegidas.filter((o) => o.isDemo).length;
     if (packs.length === 0) return;
     const ok = window.confirm(
@@ -535,7 +536,7 @@ export default function FotografoEscuelasPedidosPage() {
         method: "POST",
         credentials: "include",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ orderIds: packs.map((o) => o.id) }),
+        body: JSON.stringify({ orderIds: packs }),
       });
       const d = await r.json().catch(() => ({}));
       if (!r.ok) throw new Error(mensajeDeError(d, r, "No se pudo reenviar."));
@@ -670,7 +671,7 @@ export default function FotografoEscuelasPedidosPage() {
 
   /** Para imprimir · principal: abre el envío al laboratorio (elige laboratorio y formato). */
   function crearLote() {
-    const base = elegidas.length ? elegidas : filas;
+    const base = pedidosParaMandar(elegidas, filas);
     const ids = disenosDe(base, (d) => APROBADO.has(d.status) && !d.sentToPrintAt);
     const copias = copiasDe(base, (c) => !c.sentToPrintAt);
     if (ids.length === 0 && copias.length === 0) return;
@@ -1067,12 +1068,8 @@ export default function FotografoEscuelasPedidosPage() {
             </>
           );
         }
-        const albumes = new Set(
-          (elegidas.length ? elegidas : filas)
-            .filter((o) => o.kind === "PACK_EXTERNO" && !o.isDemo && o.album)
-            .map((o) => o.album!.id),
-        ).size;
-        const reenviables = elegidas.filter((o) => o.kind === "PACK_EXTERNO" && !o.isDemo).length;
+        const albumes = packsPendientesPorAlbum(elegidas.length ? elegidas : filas).size;
+        const reenviables = [...packsPendientesPorAlbum(elegidas).values()].flat().length;
         return (
           <>
             {pestanas}
@@ -1087,7 +1084,7 @@ export default function FotografoEscuelasPedidosPage() {
             </div>
             {nota(
               albumes === 0
-                ? "El aviso por correo es para los packs cobrados por fuera; las pruebas DEMO nunca reciben correos."
+                ? "No hay familias con un pack pago para avisar en esta lista. Las pruebas DEMO nunca reciben correos."
                 : "«Avisar» les manda a las familias que no canjearon su link para elegir fotos. Para reenviarle el link a alguien puntual, marcalo y tocá «Reenviar link».",
             )}
           </>
@@ -1116,7 +1113,7 @@ export default function FotografoEscuelasPedidosPage() {
       case "CAMBIOS_PEDIDOS":
         return nota("Le pediste algo a cada familia. Cuando te responda, abrí el diseño, corregilo y aprobalo.");
       case "PARA_IMPRIMIR": {
-        const base = elegidas.length ? elegidas : filas;
+        const base = pedidosParaMandar(elegidas, filas);
         const paraLote = disenosDe(base, (d) => APROBADO.has(d.status) && !d.sentToPrintAt);
         // Pedidos de sólo copias impresas (sin librito): también entran en el lote y en los ZIP.
         const copiasParaLote = copiasDe(base, (c) => !c.sentToPrintAt);
@@ -1129,7 +1126,7 @@ export default function FotografoEscuelasPedidosPage() {
               </button>
             </div>
             {nota(
-              (elegidas.length ? "Va sólo lo que marcaste. " : "Sin marcar nada, va todo lo de este paso. ") +
+              (elegidas.length ? "Va sólo lo que marcaste. " : "Sin marcar nada, va todo lo de este paso, menos los pedidos de prueba. ") +
                 `Se arma un lote y se le manda al laboratorio desde acá, en JPG o PDF: los archivos finales van en orden de impresión (colegio, curso y alumno) y en la carpeta «Copias sueltas» van las copias que las familias pidieron aparte del librito y las de los pedidos que son sólo copias. Conviene un lote por curso: en JPG entran hasta ${MAX_ZIP_JPG} libritos (un JPG de 300 dpi por cara) y en PDF hasta 60.`,
             )}
           </>
@@ -1419,6 +1416,11 @@ export default function FotografoEscuelasPedidosPage() {
               </p>
             </div>
             <div className="flex shrink-0 flex-col items-start gap-2 sm:items-end">
+              {/* Enlace común (no <Link>): la cámara sólo está permitida si la página se carga entera. */}
+              {/* eslint-disable-next-line @next/next/no-html-link-for-pages */}
+              <a href="/equipo/entregar" className="inline-flex items-center gap-2 rounded-lg bg-[#c27b3d] px-4 py-2 text-sm font-semibold text-white hover:bg-[#b06c31]">
+                Entregar con QR
+              </a>
               <Link href="/fotografo/escuelas" className="text-[#c27b3d] hover:underline text-sm">
                 ← Volver a Escolar
               </Link>

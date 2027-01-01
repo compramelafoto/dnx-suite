@@ -36,6 +36,7 @@ export type DisenoDeCanje = {
   status: string;
   albumOrderId: number | null;
   reviewNote: string | null;
+  approvedAt: Date | null;
   printBatchName: string | null;
   sentToPrintAt: Date | null;
   printedAt: Date | null;
@@ -55,7 +56,7 @@ export async function avanceDeCanjes(canjeIds: number[]): Promise<Map<number, Av
   const [disenos, conCopias, avances] = await Promise.all([
     prisma.designProject.findMany({
       where: { albumOrderId: { in: ids } },
-      select: { id: true, status: true, albumOrderId: true, reviewNote: true, ...PRODUCCION },
+      select: { id: true, status: true, albumOrderId: true, reviewNote: true, approvedAt: true, ...PRODUCCION },
       orderBy: { id: "asc" },
     }),
     prisma.orderItem.findMany({

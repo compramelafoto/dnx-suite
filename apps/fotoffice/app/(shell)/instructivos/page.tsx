@@ -23,7 +23,7 @@ export default async function InstructivosPage() {
       ])
     : [{}, null, []];
   const grupos = agruparPorSeccion(
-    instructivosVisibles(INSTRUCTIVOS, levels, isFullAccessRole(rol), acciones),
+    instructivosVisibles(INSTRUCTIVOS, levels, isFullAccessRole(rol), acciones, workspace?.id ?? null),
   );
 
   return (

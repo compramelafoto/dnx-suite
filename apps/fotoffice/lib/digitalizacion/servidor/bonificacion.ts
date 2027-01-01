@@ -3,10 +3,13 @@ import { prisma, type Prisma } from "@repo/db";
 import { decimalArsToMinor } from "@/lib/membership/money";
 import { cuotasDeCargo } from "@/lib/pedidos/cargos-puro";
 import { OPCIONES_TRANSACCION_PEDIDO, esEstadoPedido } from "@/lib/pedidos/constantes";
-import { bloquearPedido, fechaParaBase, pesosDeBase, pesosParaBase } from "@/lib/pedidos/plan";
+import { imputadoPorCuota } from "@/lib/pedidos/estado";
+import { repartirBaja, type CambioDeCuota } from "@/lib/pedidos/editar-item-puro";
+import { bloquearPedido, fechaParaBase, pesosDeBase, pesosParaBase, planesDe } from "@/lib/pedidos/plan";
+import { aCentavos } from "@/lib/pedidos/plan-cuotas";
 import { diaEnBuenosAires } from "@/lib/presupuestos/estados";
 import {
-  calcularBonificacion, descuentoDelRenglonMinor, itemsConBonificacion, pesosTexto, repartirBonificacion, tareaBonificacionAMano, tareaDeshacerAMano,
+  calcularBonificacion, descuentoDelRenglonMinor, itemsConBonificacion, pesosTexto, tareaBonificacionAMano, tareaDeshacerAMano,
   totalesConBonificacion,
 } from "../bonificacion";
 
@@ -15,9 +18,10 @@ import {
  * le descuenta al pedido la diferencia con el precio configurado; al «Quitar», se devuelve.
  *
  * - Todo con el candado del pedido (`bloquearPedido`), el mismo de cobrar y de los cargos extra.
- * - **Dinero ya cobrado, nunca se toca:** sólo se achican cuotas sin ningún cobro imputado (ni
- *   anulado), sin transferencia anunciada y que no son de un cargo extra. Si no alcanzan, no se
- *   descuenta nada y queda una tarea en el pedido para que una persona lo resuelva.
+ * - **Dinero ya cobrado, nunca se toca:** una cuota baja como mucho hasta lo que ya tiene cobrado.
+ *   Las que tienen una transferencia anunciada o son de un cargo extra no se tocan. Si lo que falta
+ *   cobrar no alcanza, no se descuenta nada y queda una tarea en el pedido para que una persona lo
+ *   resuelva.
  * - Lo descontado se anota en la grabación (`bonificacionArs`) para poder deshacerlo.
  * - Nunca lanza: un problema con el pedido no impide registrar el cassette.
  *
@@ -47,20 +51,27 @@ async function dejarNota(tx: Tx, workspaceId: string, proyectoId: string, body: 
   await tx.fotofficeProyectoNota.create({ data: { workspaceId, proyectoId, body, authorUserId: null }, select: { id: true } });
 }
 
-/** Las cuotas que se pueden achicar sin tocar dinero cobrado ni pagos en curso. */
-async function cuotasDelPedido(tx: Tx, workspaceId: string, pedidoId: string, items: unknown) {
-  const cuotas = await tx.fotofficePedidoCuota.findMany({
-    where: { workspaceId, pedidoId },
-    orderBy: [{ position: "asc" }],
-    select: { id: true, position: true, amountArs: true },
+/** De qué cuotas sale el descuento, sin tocar lo cobrado ni pagos en curso. null si no alcanza. */
+async function cambiosDelPlan(tx: Tx, workspaceId: string, pedidoId: string, items: unknown, bajaMinor: number): Promise<CambioDeCuota[] | null> {
+  const plan = (await planesDe(workspaceId, [pedidoId], tx)).get(pedidoId);
+  if (!plan) return null;
+  const esperas = await tx.fotofficeEsperaPago.findMany({
+    where: { workspaceId, cuotaId: { in: plan.cuotas.map((c) => c.id) }, estado: "ESPERANDO" },
+    select: { cuotaId: true },
   });
-  const ids = cuotas.map((c) => c.id);
-  const [imputadas, esperas] = await Promise.all([
-    tx.fotofficeCobroImputacion.findMany({ where: { workspaceId, cuotaId: { in: ids } }, select: { cuotaId: true } }),
-    tx.fotofficeEsperaPago.findMany({ where: { workspaceId, cuotaId: { in: ids }, estado: "ESPERANDO" }, select: { cuotaId: true } }),
-  ]);
-  const ocupadas = new Set([...imputadas.map((i) => i.cuotaId), ...esperas.map((e) => e.cuotaId), ...cuotasDeCargo(items)]);
-  return cuotas.map((c) => ({ id: c.id, position: c.position, montoMinor: decimalArsToMinor(c.amountArs), libre: !ocupadas.has(c.id) }));
+  const imputado = imputadoPorCuota(plan.imputaciones);
+  const conImputaciones = new Set(plan.imputaciones.map((i) => i.cuotaId));
+  return repartirBaja(
+    plan.cuotas.map((c) => ({
+      id: c.id,
+      position: c.position,
+      montoMinor: aCentavos(c.amountArs),
+      imputadoMinor: imputado.get(c.id) ?? 0,
+      conImputaciones: conImputaciones.has(c.id),
+    })),
+    bajaMinor,
+    new Set([...esperas.map((e) => e.cuotaId), ...cuotasDeCargo(items)]),
+  );
 }
 
 /** Borra las cuotas `ids` y corre hacia arriba las que quedan, sin huecos en `position`. */
@@ -105,15 +116,16 @@ export async function bonificarNoDigitalizable(a: { workspaceId: string; proyect
       const bonifMinor = Math.round(c.bonificacionArs * 100);
       const descuento = descuentoDelRenglonMinor(p.totals, c.itemId);
       const items = descuento === null ? null : itemsConBonificacion(p.items, c.itemId, descuento, c.bonificacionArs);
-      const cambios = repartirBonificacion(await cuotasDelPedido(tx, a.workspaceId, p.id, p.items), bonifMinor);
+      const cambios = await cambiosDelPlan(tx, a.workspaceId, p.id, p.items, bonifMinor);
       if (!items || !cambios || decimalArsToMinor(p.totalArs) < bonifMinor) {
         await dejarTarea(tx, a.workspaceId, p.id, tareaBonificacionAMano(a.cassette, c.bonificacionArs));
         return { estado: "A_MANO", bonificacionArs: c.bonificacionArs } as const;
       }
-      for (const k of cambios.filter((k) => k.montoMinor > 0)) {
+      for (const k of cambios) {
+        if ("borrar" in k) continue;
         await tx.fotofficePedidoCuota.update({ where: { id: k.id }, data: { amountArs: pesosParaBase(k.montoMinor / 100) }, select: { id: true } });
       }
-      await borrarCuotas(tx, a.workspaceId, p.id, cambios.filter((k) => k.montoMinor === 0).map((k) => k.id));
+      await borrarCuotas(tx, a.workspaceId, p.id, cambios.filter((k) => "borrar" in k).map((k) => k.id));
       const seccion = (p.items as { id?: unknown; seccion?: unknown }[]).find((x) => x?.id === c.itemId)?.seccion;
       await tx.fotofficePedido.update({
         where: { id: p.id },

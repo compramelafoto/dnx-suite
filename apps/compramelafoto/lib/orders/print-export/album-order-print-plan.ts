@@ -14,7 +14,8 @@ import {
   productosDelAlbum,
   resolveExportProductName,
 } from "./export-product-name";
-import { alumnoDesdeRefs, rotuloDeAlumno, type AlumnoDelPedido } from "./alumno-del-pedido";
+import { rotuloDeAlumno, type AlumnoDelPedido } from "./alumno-del-pedido";
+import { alumnosDePacks } from "./alumno-de-packs";
 import { copiasFueraDelDiseno } from "./copias-fuera-del-diseno";
 import { comprasAparteEscolares } from "./extras-de-la-familia";
 import { archivosDelPedido } from "./archivos-del-pedido";
@@ -141,14 +142,14 @@ async function cargarPlan(orderId: number, user: PrintExportUser | null, incluir
   // no como las fotos sueltas que lo forman.
   const designs = await loadOrderDesigns(order.id);
 
-  // Pedido canjeado desde un pack escolar cobrado por fuera: la carpeta va con alumno y curso.
+  // Pedido canjeado desde un pack escolar (cobrado por fuera o comprado en la tienda): la carpeta va con alumno y curso.
   const packs = await prisma.order.findMany({
     where: { redemptionOrderId: order.id },
-    select: { redemptionPaymentRefsJson: true },
+    select: { redemptionPaymentRefsJson: true, preCompraPaymentRef: true },
   });
   // Una copia que la familia compró aparte lleva el alumno y el curso de su canje.
   const alumno =
-    packs.map((p) => alumnoDesdeRefs(p.redemptionPaymentRefsJson)).find(Boolean) ??
+    (await alumnosDePacks(packs)).find(Boolean) ??
     (await comprasAparteEscolares({ orderIds: [order.id] })).map((c) => ({ alumno: c.alumno, curso: c.curso }))[0] ??
     null;
   // Las copias que la familia compró aparte no van acá: son su propio pedido en «Pedidos escolares»

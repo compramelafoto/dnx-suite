@@ -29,7 +29,9 @@ describe("hojas sugeridas", () => {
   });
   it("fotos por hoja: lo configurado, si no la planilla, si no por superficie", () => {
     expect(fotosPorHoja("30x45", { "30x45": 12 })).toBe(12);
-    expect(fotosPorHoja("15x30", {})).toBe(8);
+    expect(fotosPorHoja("15x30", {})).toBe(5);
+    expect(fotosPorHoja("20x40", {})).toBe(8);
+    expect(fotosPorHoja("30x60", {})).toBe(10);
     expect(fotosPorHoja("30x90", {})).toBe(20);
   });
 });
@@ -88,9 +90,15 @@ describe("cotizarFotolibro", () => {
 });
 
 describe("tablaSugerencias", () => {
+  it("30x60 con 120 fotos son 12 pliegos, no 24 (Román 2026-12, Amelie)", () => {
+    const o = { ...catalogo.ofertas[0]!, tapas: [pieza("30x60", 47_500, "Amelie")], hojas: [pieza("30x60", 10_500)] };
+    const [f] = tablaSugerencias({ ...catalogo, ofertas: [o] }, "roman", "Amelie", 120);
+    // (47.500 + 10.500 × 12) × 3 = 520.500, redondeado a 521.000
+    expect(f).toEqual({ medida: "30x60", fotosPorHoja: 10, hojas: 12, precioMinor: 52_100_000 });
+  });
   it("una fila por medida del modelo, con hojas sugeridas y precio", () => {
     const filas = tablaSugerencias(catalogo, "roman", "Gold Collection", 100);
-    expect(filas.map((f) => [f.medida, f.hojas])).toEqual([["15x30", 13], ["30x45", 10]]);
+    expect(filas.map((f) => [f.medida, f.hojas])).toEqual([["15x30", 20], ["30x45", 10]]);
     // 30x45: (25.000 + 8.400 × 10) × 3 = 327.000
     expect(filas[1]!.precioMinor).toBe(32_700_000);
   });

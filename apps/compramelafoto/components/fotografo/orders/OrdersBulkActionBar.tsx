@@ -12,6 +12,8 @@ type BulkActionItem = {
   id: string;
   label: string;
   shortLabel?: string;
+  /** Muestra el texto también en el celular, donde las demás acciones van sólo con el ícono. */
+  siempreConTexto?: boolean;
   icon: React.ReactNode;
   onClick?: () => void;
   disabled?: boolean;
@@ -39,6 +41,20 @@ function IconExport({ className }: { className?: string }) {
   );
 }
 
+function IconLab({ className }: { className?: string }) {
+  return (
+    <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
+      <path
+        d="M7 9V4h10v5M7 17H4v-6a2 2 0 012-2h12a2 2 0 012 2v6h-3M7 14h10v6H7z"
+        stroke="currentColor"
+        strokeWidth="2"
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      />
+    </svg>
+  );
+}
+
 function IconStatus({ className }: { className?: string }) {
   return (
     <svg className={className} width="16" height="16" viewBox="0 0 24 24" fill="none" aria-hidden>
@@ -54,10 +70,12 @@ function IconStatus({ className }: { className?: string }) {
 
 export function buildDefaultBulkActions(input: {
   canDownload: boolean;
+  canSendToLab: boolean;
   canExport: boolean;
   canMarkDelivered: boolean;
   canWhatsApp: boolean;
   onDownload: () => void;
+  onSendToLab: () => void;
   onExport: () => void;
   onMarkDelivered: () => void;
   onWhatsApp: () => void;
@@ -72,6 +90,15 @@ export function buildDefaultBulkActions(input: {
       disabled: !input.canDownload,
       disabledHint: input.canDownload ? undefined : "Ningún pedido seleccionado tiene descarga disponible",
       loading: input.loading?.download,
+    },
+    {
+      id: "lab",
+      label: "Mandar al laboratorio",
+      siempreConTexto: true,
+      icon: <IconLab className="shrink-0" />,
+      onClick: input.onSendToLab,
+      disabled: !input.canSendToLab,
+      disabledHint: input.canSendToLab ? undefined : "Ningún pedido seleccionado tiene copias pagadas para el laboratorio",
     },
     {
       id: "export",
@@ -173,7 +200,7 @@ export default function OrdersBulkActionBar({
                 ) : (
                   action.icon
                 )}
-                <span className="whitespace-nowrap hidden sm:inline">
+                <span className={cn("whitespace-nowrap", !action.siempreConTexto && "hidden sm:inline")}>
                   {action.shortLabel ?? action.label}
                 </span>
               </button>

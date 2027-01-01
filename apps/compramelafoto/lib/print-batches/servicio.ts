@@ -12,7 +12,7 @@ import { avisaAlCliente, ESPEJO_ENTREGADO, estadoDelPedidoEnElTramo, loteCerrado
 import { contactoDeRetiro, direccionDelContacto, retiraElCliente } from "./puntos-de-retiro";
 import { contactoDeRetiroDelPedido, contactosActivosDelFotografo } from "./retiro-del-pedido";
 import { aNombreDe, leerResumen, nombreDelFotografo } from "./puerta-del-lab";
-import { avisaAlLabAlSacar, DIAS_PARA_IMPRIMIR, MAX_PARA_IMPRIMIR, NOMBRE_IMPRESOS_POR_FUERA } from "./panel";
+import { avisaAlLabAlSacar, DIAS_PARA_IMPRIMIR, MAX_COMPLETO, MAX_PARA_IMPRIMIR, NOMBRE_IMPRESOS_POR_FUERA, type AlbumDelPedido } from "./panel";
 import { nuevoTokenDeLote } from "./codigos";
 import { correoAlLaboratorio, correoListoRetiraEnLaboratorio, correoListoRetiraFotografo, correoPedidoSacadoDelLote, resumirCopias, type CopiaResumen } from "./correos";
 
@@ -30,6 +30,7 @@ export type PedidoParaImprimir = {
   albumOrderId: number; printOrderId: number | null; cliente: string; album: string;
   copias: Array<{ medida: string; acabado: string; cantidad: number }>; totalCopias: number;
   retiraCliente: boolean; pickupLabContactId: number | null; pagadoAt: Date; motivo: string | null;
+  albumInfo: AlbumDelPedido;
 };
 type Candidato = PedidoParaImprimir & {
   buyerEmail: string; buyerPhone: string | null; loteVivo: string | null; espejoResuelto: boolean;
@@ -50,30 +51,33 @@ function appUrl(): string {
 }
 const tagDe = (albumOrderId: number) => `ALBUM_ORDER:${albumOrderId}`;
 const DIA_MS = 24 * 60 * 60 * 1000;
+const DISENOS_POR_TANDA = 20;
 
 /**
  * Los pedidos pagados con impresiones del fotógrafo, con su motivo para no entrar. Sin `ids` es el
  * listado de «Para imprimir»: los creados en los últimos `DIAS_PARA_IMPRIMIR` días que no están en
  * un lote vivo, del más nuevo al más viejo, hasta `MAX_PARA_IMPRIMIR` (los que ya están en un lote
- * se ven en su lote, sin importar la fecha). Con `ids` (armar o enviar) no hay ventana ni tope.
+ * se ven en su lote, sin importar la fecha). Con `ids` (armar o enviar) no hay ventana ni tope. Con
+ * `completo` («Imprimir y entregar») no hay ventana y el tope es `MAX_COMPLETO`; `recortado` dice si se llegó.
  */
-async function cargarCandidatos(photographerId: number, ids?: number[]): Promise<Candidato[]> {
+async function cargarCandidatos(photographerId: number, ids?: number[], completo = false): Promise<{ candidatos: Candidato[]; recortado: boolean }> {
+  const tope = completo ? MAX_COMPLETO : MAX_PARA_IMPRIMIR;
   const orders = await prisma.order.findMany({
     where: {
       ...(ids
         ? { id: { in: ids } }
-        : { printBatchEntries: { none: { quitadoAt: null } }, createdAt: { gte: new Date(Date.now() - DIAS_PARA_IMPRIMIR * DIA_MS) } }),
+        : { printBatchEntries: { none: { quitadoAt: null } }, ...(completo ? {} : { createdAt: { gte: new Date(Date.now() - DIAS_PARA_IMPRIMIR * DIA_MS) } }) }),
       status: "PAID",
       album: { userId: photographerId, isTest: false },
       items: { some: { productType: { in: ["PRINT", "FRAME"] } } },
     },
     orderBy: { createdAt: ids ? "asc" : "desc" },
-    ...(ids ? {} : { take: MAX_PARA_IMPRIMIR }),
+    ...(ids ? {} : { take: tope }),
     select: {
       id: true, status: true, isTest: true, origin: true, createdAt: true, buyerEmail: true, buyerName: true,
       buyerPhone: true, redeemsOrderId: true, pickupLabContactId: true, albumId: true,
       buyerUser: { select: { name: true } },
-      album: { select: { title: true, pickupBy: true, deletedAt: true } },
+      album: { select: { title: true, pickupBy: true, deletedAt: true, school: { select: { id: true, name: true } } } },
       items: {
         where: { productType: { in: ["PRINT", "FRAME"] } },
         select: { photoId: true, quantity: true, size: true, finish: true, priceCents: true, subtotalCents: true,
@@ -82,8 +86,9 @@ async function cargarCandidatos(photographerId: number, ids?: number[]): Promise
       printBatchEntries: { where: { quitadoAt: null }, select: { batch: { select: { nombre: true } } } },
     },
   });
+  const recortado = !ids && orders.length === tope;
   const vivos = orders.filter((o) => !esPedidoDemo(o));
-  if (vivos.length === 0) return [];
+  if (vivos.length === 0) return { candidatos: [], recortado };
   const oids = vivos.map((o) => o.id);
   const canjeados = [...new Set(vivos.map((o) => o.redeemsOrderId).filter((id): id is number => id != null))];
   const [espejos, conDiseno, escolares, contactos, packsCanjeados] = await Promise.all([
@@ -104,7 +109,8 @@ async function cargarCandidatos(photographerId: number, ids?: number[]): Promise
   // Copias que una familia escolar compró aparte: salen con el canje de su alumno, en
   // «Pedidos escolares». Si también se ofrecieran acá se imprimirían dos veces.
   const extrasEscolares = await pedidosQueVanConElCanje(
-    vivos.map((o) => ({
+    // Las que ya están en un lote de «Impresiones» siguen por ahí (igual que `comprasAparteEscolares`).
+    vivos.filter((o) => o.printBatchEntries.length === 0).map((o) => ({
       id: o.id, albumId: o.albumId, buyerEmail: o.buyerEmail, createdAt: o.createdAt,
       origin: o.origin, redeemsOrderId: o.redeemsOrderId, items: o.items,
     })),
@@ -120,10 +126,14 @@ async function cargarCandidatos(photographerId: number, ids?: number[]): Promise
     const espejo = espejoDe.get(o.id);
     return !esCanje(o) && !(espejo && ESPEJO_RESUELTO.includes(espejo.status));
   });
-  const disenos = new Map(await Promise.all(
-    aMirar.filter((o) => tienenDiseno.has(o.id) && !esCanje(o))
-      .map(async (o) => [o.id, (await loadOrderDesigns(o.id)).flatMap((d) => d.photoIds)] as const),
-  ));
+  // De a tandas: cada pedido con diseño son una o dos consultas, y todas juntas agotarían las conexiones.
+  const conLibrito = aMirar.filter((o) => tienenDiseno.has(o.id) && !esCanje(o));
+  const disenos = new Map<number, number[]>();
+  for (let i = 0; i < conLibrito.length; i += DISENOS_POR_TANDA) {
+    await Promise.all(conLibrito.slice(i, i + DISENOS_POR_TANDA).map(async (o) => {
+      disenos.set(o.id, (await loadOrderDesigns(o.id)).flatMap((d) => d.photoIds));
+    }));
+  }
 
   const salida: Candidato[] = [];
   for (const o of aMirar) {
@@ -154,17 +164,23 @@ async function cargarCandidatos(photographerId: number, ids?: number[]): Promise
         quantity: it.quantity, unitPrice: it.priceCents, subtotal: it.subtotalCents,
       })),
       r2Keys: sueltas.map((it) => urlToR2Key(it.photo.originalKey)),
+      albumInfo: { id: o.albumId, escuela: o.album.school ? { id: o.album.school.id, nombre: o.album.school.name } : null },
     });
   }
-  return salida;
+  return { candidatos: salida, recortado };
 }
 
 /** «Para imprimir» del fotógrafo, con el correo y el teléfono del cliente (los usa el buscador del panel). */
-export async function listarParaImprimir(photographerId: number): Promise<Array<PedidoParaImprimir & { email: string; telefono: string | null }>> {
-  const candidatos = await cargarCandidatos(photographerId);
-  return candidatos.map(({ buyerEmail, buyerPhone, loteVivo: _l, espejoResuelto: _r, itemsImpresos: _i, r2Keys: _k, ...p }) => ({
+export async function listarParaImprimir(photographerId: number, opciones: { completo?: boolean } = {}): Promise<{
+  pedidos: Array<PedidoParaImprimir & { email: string; telefono: string | null }>;
+  /** Hay más pedidos de los que se leyeron. */
+  recortado: boolean;
+}> {
+  const { candidatos, recortado } = await cargarCandidatos(photographerId, undefined, opciones.completo);
+  const pedidos = candidatos.map(({ buyerEmail, buyerPhone, loteVivo: _l, espejoResuelto: _r, itemsImpresos: _i, r2Keys: _k, ...p }) => ({
     ...p, email: buyerEmail, telefono: buyerPhone,
   }));
+  return { pedidos, recortado };
 }
 
 /** El primer pedido al que le falta algún original en R2, o null. */
@@ -190,7 +206,7 @@ async function nombreDelLoteVivo(albumOrderIds: number[]): Promise<string | null
  * laboratorios). Los archivos los revisa quien llama.
  */
 async function candidatosParaLote(photographerId: number, ids: number[], labContactId: number | null) {
-  const candidatos = await cargarCandidatos(photographerId, ids);
+  const { candidatos } = await cargarCandidatos(photographerId, ids);
   const porId = new Map(candidatos.map((c) => [c.albumOrderId, c]));
   let labDelLote = labContactId;
   for (const id of ids) {
@@ -327,7 +343,7 @@ export async function marcarImpresosPorFuera(photographerId: number, albumOrderI
 
 /** Como `candidatosParaLote` pero sin mirar el laboratorio de retiro (impresos por fuera). */
 async function candidatosSinRetiro(photographerId: number, ids: number[]) {
-  const candidatos = await cargarCandidatos(photographerId, ids);
+  const { candidatos } = await cargarCandidatos(photographerId, ids);
   const porId = new Map(candidatos.map((c) => [c.albumOrderId, c]));
   for (const id of ids) {
     const p = porId.get(id);
@@ -418,7 +434,7 @@ export async function enviarLote(photographerId: number, batchId: number, opts: 
   if (otro) throw new LoteError(`El pedido #${otro.albumOrderId} se retira en otro laboratorio: mandá el lote a ese.`);
 
   const pedidos = b.entries.filter((e) => e.albumOrderId != null).map((e) => e.albumOrderId!);
-  const candidatos = await cargarCandidatos(photographerId, pedidos);
+  const { candidatos } = await cargarCandidatos(photographerId, pedidos);
   const faltaPedido = pedidos.find((id) => !candidatos.some((c) => c.albumOrderId === id));
   if (faltaPedido != null) throw new LoteError(`El pedido #${faltaPedido} ya no se puede imprimir.`);
   const faltan = await pedidoSinArchivos(candidatos);

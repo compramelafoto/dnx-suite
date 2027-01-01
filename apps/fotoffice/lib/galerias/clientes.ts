@@ -223,17 +223,33 @@ export async function whatsappDeCliente(ctx: CtxGalerias, galeriaClienteId: unkn
 /**
  * Prepara el envío por correo: valida todo (permiso, galería publicada, enlace vigente, correo) y deja el
  * pedido en el historial. El correo en sí lo manda `enviarCorreoEnlace` con `after()`.
+ *
+ * `enviosPrevios` (opcional, lo usa el conector): cuántos pedidos de envío a este cliente se vieron al decidir.
+ * Si hubo otro en el medio no se hace nada: así una misma confirmación repetida no manda dos correos.
  */
 export async function pedirEnvioPorCorreo(
   ctx: CtxGalerias,
   galeriaClienteId: unknown,
-  deps: DepsClientes = {},
+  deps: DepsClientes & { enviosPrevios?: number } = {},
 ): Promise<{ ok: true; galeriaId: string; clienteId: string } | { ok: false; error: string }> {
   const r = await cargarCompartible(ctx, galeriaClienteId, deps);
   if (!r.ok) return r;
   if (!correoDeGaleria(r.datos.email)) return no(M.sinCorreo);
-  await registrarEvento(prisma, { workspaceId: ctx.workspaceId, galeriaId: r.datos.galeriaId, galeriaClienteId: r.datos.clienteId, tipo: "CORREO_PEDIDO", actorUserId: ctx.userId });
-  return { ok: true, galeriaId: r.datos.galeriaId, clienteId: r.datos.clienteId };
+  const { workspaceId } = ctx;
+  const { galeriaId, clienteId } = r.datos;
+  const pedido = { workspaceId, galeriaId, galeriaClienteId: clienteId, tipo: "CORREO_PEDIDO", actorUserId: ctx.userId };
+  if (deps.enviosPrevios === undefined) {
+    await registrarEvento(prisma, pedido);
+  } else {
+    const tomado = await prisma.$transaction(async (tx) => {
+      await tx.$executeRaw`SELECT pg_advisory_xact_lock(hashtext(${`fotoffice-galeria-envio:${clienteId}`}))`;
+      if ((await tx.fotofficeGaleriaEvento.count({ where: { workspaceId, galeriaClienteId: clienteId, type: "CORREO_PEDIDO" } })) !== deps.enviosPrevios) return false;
+      await registrarEvento(tx, pedido);
+      return true;
+    }, OPCIONES_TRANSACCION);
+    if (!tomado) return no(M.carrera);
+  }
+  return { ok: true, galeriaId, clienteId };
 }
 
 // --- Regenerar y anular ----------------------------------------------------------------------------

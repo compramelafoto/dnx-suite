@@ -7,6 +7,8 @@ const B = await vi.hoisted(async () => {
 });
 vi.mock("server-only", () => ({}));
 vi.mock("@repo/db", () => ({ prisma: B.prisma }));
+const H = vi.hoisted(() => ({ conPermiso: new Set<number>() }));
+vi.mock("@/lib/permissions/module-access", () => ({ hasModuleLevel: async (userId: number) => H.conPermiso.has(userId) }));
 vi.mock("@/lib/integrations/whatsapp/credentials", () => ({ leerTokenWhatsapp: vi.fn(async () => null), hayTokenWhatsapp: vi.fn(), guardarTokenWhatsapp: vi.fn() }));
 
 const { asignarAVentas, enviarAvisoDelBot, enviarComoBot, marcarDisponible, pasarAPersona } = await import("./envio-bot");
@@ -32,6 +34,7 @@ async function escenario(chatExtra: Record<string, unknown> = {}) {
 
 beforeEach(() => {
   B.vaciar();
+  H.conPermiso = new Set();
   vi.spyOn(console, "error").mockImplementation(() => undefined);
 });
 
@@ -198,6 +201,33 @@ describe("marcarDisponible", () => {
     await vi.waitFor(() => expect(resumir).toHaveBeenCalledTimes(1));
     await new Promise((r) => setTimeout(r, 10));
     expect(resumir).toHaveBeenCalledTimes(1);
+  });
+
+  it("si la consulta abierta del cliente ya tiene dueña, le asigna el chat a ella (como el pase a ventas), con la nota", async () => {
+    B.agregar("serviceSalesLead", { id: "l1", workspaceId: "w1", status: "NEW" });
+    B.agregar("fotofficeConsulta", { id: "co1", workspaceId: "w1", leadId: "l1", clientId: "c1", vendedoraUserId: 4 });
+    B.agregar("workspaceMembership", { id: "m4", workspaceId: "w1", userId: 4, role: "WORKSPACE_MEMBER" });
+    B.agregar("user", { id: 4, name: "Sabi", email: "sabi@dnx.test" });
+    H.conPermiso.add(4);
+    const { chatId } = await escenario({ estado: "BOT", asignadoUserId: null, clientId: "c1" });
+    const resumir = vi.fn(async () => null);
+    await marcarDisponible("w1", chatId, "boda", AHORA, { resumir });
+    expect(chats()[0]).toMatchObject({ estado: "HUMANO", asignadoUserId: 4, botPausadoHasta: null, motivoPase: "EVENTO" });
+    expect(esDisponible(chats()[0] as unknown as EstadoChat)).toBe(false);
+    expect(mensajes().filter((m) => m.direccion === "SISTEMA").map((m) => m.texto)).toEqual(["El bot pasó el chat a una persona (Sabi): boda"]);
+    expect(resumir).not.toHaveBeenCalled();
+  });
+
+  it("si la dueña ya no puede serlo (sin permiso o fuera del equipo), la marca como Disponible normal", async () => {
+    B.agregar("serviceSalesLead", { id: "l1", workspaceId: "w1", status: "NEW" });
+    B.agregar("fotofficeConsulta", { id: "co1", workspaceId: "w1", leadId: "l1", clientId: "c1", vendedoraUserId: 4 });
+    B.agregar("workspaceMembership", { id: "m4", workspaceId: "w1", userId: 4, role: "WORKSPACE_MEMBER" });
+    const { chatId } = await escenario({ estado: "BOT", asignadoUserId: null, clientId: "c1" });
+    const resumir = vi.fn(async () => null);
+    await marcarDisponible("w1", chatId, "boda", AHORA, { resumir });
+    expect(chats()[0]).toMatchObject({ estado: "BOT", asignadoUserId: null, motivoPase: "EVENTO" });
+    expect(String(mensajes().find((m) => m.direccion === "SISTEMA")?.texto)).toMatch(/^El bot marcó la consulta como disponible/);
+    await vi.waitFor(() => expect(resumir).toHaveBeenCalledWith("w1", chatId));
   });
 
   it("si mientras tanto la tomó una persona, no la toca", async () => {

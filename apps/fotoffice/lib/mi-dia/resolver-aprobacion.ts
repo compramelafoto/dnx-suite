@@ -2,12 +2,14 @@ import "server-only";
 import { prisma } from "@repo/db";
 import { cambiarBotones, chatDePersona, tokenAgentes } from "../agentes/canal";
 import { TEXTO_YA_RESUELTA, type Agente } from "../agentes/catalogo";
+import { resolverCobranza } from "../agentes/cobranzas/resolver";
 import { espacioDeLosAgentes } from "../agentes/espacio";
 import { corregirPropuestaPorId, descartarPropuesta, publicarPropuesta } from "../agentes/periodista/flujo";
 import { resolverSaludo } from "../agentes/saludos/resolver";
+import { resolverSeguimiento } from "../agentes/seguimiento/resolver";
 import { refHilo, refModelo } from "../agentes/vendedor/botones";
 import { corregirVendedorPorId, procesarBotonVendedor } from "../agentes/vendedor/modelos";
-import type { ResolverSaludo } from "../agentes/webhook-agentes";
+import type { ResolverCobranza, ResolverSaludo } from "../agentes/webhook-agentes";
 import type { DepsTelegramApi } from "../telegram/api";
 import { aprobacionesDe, type QuienAprueba } from "./aprobaciones";
 import { nombreDe } from "./nombre";
@@ -23,11 +25,15 @@ export type PedidoAprobacion = {
   agente: Agente;
   tipo: ItemAprobacion["tipo"];
   id: string;
-  accion: "APROBAR" | "CORREGIR" | "DESCARTAR";
+  /** `POSPONER` y `PERDIDA` sólo existen para Seguimiento (paso 3). */
+  accion: "APROBAR" | "CORREGIR" | "DESCARTAR" | "POSPONER" | "PERDIDA";
   pedido?: string;
+  /** El motivo de pérdida elegido (`PERDIDA`). */
+  motivoId?: string;
 };
 
-export type ResultadoAprobacion = { ok: boolean; texto: string; abrir?: string };
+/** `copiar`: el mensaje para mandar por otro lado (un reclamo de cuota a alguien sin WhatsApp). */
+export type ResultadoAprobacion = { ok: boolean; texto: string; abrir?: string; copiar?: string };
 
 export type DepsResolver = {
   publicar?: typeof publicarPropuesta;
@@ -37,16 +43,29 @@ export type DepsResolver = {
   corregirVendedor?: typeof corregirVendedorPorId;
   /** El agente de Saludos (por omisión, `resolverSaludo`). */
   saludo?: ResolverSaludo;
+  /** El agente de Cobranzas (por omisión, `resolverCobranza`). */
+  cobranza?: ResolverCobranza;
+  /** El agente de Seguimiento de consultas (por omisión, `resolverSeguimiento`). */
+  seguimiento?: typeof resolverSeguimiento;
   telegram?: DepsTelegramApi;
 };
 
 const NO_ES_TUYO = "Esto ya no está a tu cargo.";
+const NO_VALIDO = "Los datos no son válidos.";
 const FALTA_PEDIDO = "Escribí qué querés cambiar.";
 
 /** Si lo que se quiere resolver ya se resolvió (por Telegram, por otra persona o en otra pestaña). */
 async function yaEstabaResuelta(workspaceId: string, tipo: ItemAprobacion["tipo"], id: string): Promise<boolean> {
   if (tipo === "SALUDO") {
     const s = await prisma.fotofficeSaludo.findFirst({ where: { id, workspaceId }, select: { estado: true } });
+    return s !== null && s.estado !== "PENDIENTE";
+  }
+  if (tipo === "COBRANZA") {
+    const c = await prisma.fotofficeCobranza.findFirst({ where: { id, workspaceId }, select: { estado: true } });
+    return c !== null && c.estado !== "PENDIENTE";
+  }
+  if (tipo === "SEGUIMIENTO") {
+    const s = await prisma.fotofficeSeguimiento.findFirst({ where: { id, workspaceId }, select: { estado: true } });
     return s !== null && s.estado !== "PENDIENTE";
   }
   // El Periodista y el Vendedor sólo existen en el espacio de los agentes.
@@ -83,11 +102,22 @@ async function sacarBotones(workspaceId: string, p: PedidoAprobacion, telegram: 
 }
 
 async function ejecutar(ctx: QuienAprueba, p: PedidoAprobacion, pedido: string, deps: DepsResolver): Promise<ResultadoAprobacion> {
-  const { id, accion } = p;
+  const { id } = p;
   const { workspaceId, userId } = ctx;
   // La versión corregida vuelve a quien corrige (su Telegram, o sólo «Mi día»), no a la responsable:
   // quien corrige puede ser el respaldo, con lo vencido o lo que no tiene responsable.
   const destino = () => chatDePersona(workspaceId, userId);
+  if (p.tipo === "SEGUIMIENTO") {
+    const chat = p.accion === "CORREGIR" ? await destino() : null;
+    return (deps.seguimiento ?? resolverSeguimiento)(
+      id,
+      p.accion,
+      { userId, pedido: p.accion === "CORREGIR" ? pedido : undefined, motivoId: p.motivoId },
+      chat ? { chat } : {},
+    );
+  }
+  // Los demás agentes no tienen «posponer» ni «perdida» (`resolverAprobacion` ya lo rechazó).
+  const accion = p.accion as "APROBAR" | "CORREGIR" | "DESCARTAR";
   switch (p.tipo) {
     case "NOTA":
       if (accion === "CORREGIR") return (deps.corregirNota ?? corregirPropuestaPorId)(id, pedido, { destino });
@@ -106,6 +136,9 @@ async function ejecutar(ctx: QuienAprueba, p: PedidoAprobacion, pedido: string, 
     case "SALUDO":
       if (accion === "CORREGIR") return (deps.saludo ?? resolverSaludo)(id, accion, { userId, pedido }, { destino });
       return (deps.saludo ?? resolverSaludo)(id, accion, { userId, pedido: undefined });
+    case "COBRANZA":
+      if (accion === "CORREGIR") return (deps.cobranza ?? resolverCobranza)(id, accion, { userId, pedido }, { destino });
+      return (deps.cobranza ?? resolverCobranza)(id, accion, { userId, pedido: undefined });
   }
 }
 
@@ -115,6 +148,7 @@ export async function resolverAprobacion(
   ahora: Date,
   deps: DepsResolver = {},
 ): Promise<ResultadoAprobacion> {
+  if (p.tipo !== "SEGUIMIENTO" && (p.accion === "POSPONER" || p.accion === "PERDIDA")) return { ok: false, texto: NO_VALIDO };
   const pendientes = await aprobacionesDe(ctx, ahora);
   if (!pendientes.some((i) => i.agente === p.agente && i.tipo === p.tipo && i.id === p.id)) {
     const resuelta = await yaEstabaResuelta(ctx.workspaceId, p.tipo, p.id);

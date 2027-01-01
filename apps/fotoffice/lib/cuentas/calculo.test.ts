@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { baseDelReparto, efectoDelReparto, planDeSincronizacion, saldos, type Esperado } from "./calculo";
+import { baseDelReparto, efectoDelPago, efectoDelReparto, planDeSincronizacion, saldos, type Esperado } from "./calculo";
 
 const M = 100; // un peso en centavos
 
@@ -104,5 +104,31 @@ describe("planDeSincronizacion", () => {
   it("lo corregido (huella null) se vuelve a anotar si vuelve a corresponder", () => {
     const anotados = [{ origenRef: "reparto:a", aPagarMinor: 0, deudaMinor: 0, huella: null }];
     expect(planDeSincronizacion([rep("a", 2)], new Set(["reparto:a"]), anotados, 0).map((p) => p.accion)).toEqual(["ANOTAR"]);
+  });
+});
+
+describe("efectoDelPago", () => {
+  it("lo que supera el saldo a pagar baja la deuda pactada (caso de Eve, 29/12/2026)", () => {
+    const antes = { aPagarMinor: 24_000 * M, deudaMinor: 630_625 * M };
+    const e = efectoDelPago(100_000 * M, antes);
+    expect(e).toEqual({ aPagarMinor: -24_000 * M, deudaMinor: -76_000 * M });
+    expect(saldos([antes, e])).toEqual({ aPagarMinor: 0, deudaMinor: 554_625 * M });
+  });
+
+  it("si alcanza con el saldo a pagar, la deuda no se toca", () => {
+    expect(efectoDelPago(10_000 * M, { aPagarMinor: 24_000 * M, deudaMinor: 50_000 * M })).toEqual({ aPagarMinor: -10_000 * M, deudaMinor: 0 });
+  });
+
+  it("si supera también la deuda, el resto queda adelantado", () => {
+    expect(efectoDelPago(100_000 * M, { aPagarMinor: 20_000 * M, deudaMinor: 50_000 * M })).toEqual({ aPagarMinor: -50_000 * M, deudaMinor: -50_000 * M });
+  });
+
+  it("sin deuda, o si la persona le debe al estudio, sale entero del saldo a pagar", () => {
+    expect(efectoDelPago(30_000 * M, { aPagarMinor: 20_000 * M, deudaMinor: 0 })).toEqual({ aPagarMinor: -30_000 * M, deudaMinor: 0 });
+    expect(efectoDelPago(30_000 * M, { aPagarMinor: 0, deudaMinor: -10_000 * M })).toEqual({ aPagarMinor: -30_000 * M, deudaMinor: 0 });
+  });
+
+  it("con el saldo a pagar ya adelantado, todo el pago va a la deuda", () => {
+    expect(efectoDelPago(30_000 * M, { aPagarMinor: -5_000 * M, deudaMinor: 90_000 * M })).toEqual({ aPagarMinor: 0, deudaMinor: -30_000 * M });
   });
 });

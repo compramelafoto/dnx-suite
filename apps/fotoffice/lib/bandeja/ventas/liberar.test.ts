@@ -90,4 +90,14 @@ describe("liberarVencidas", () => {
     expect(await liberarVencidas(AHORA, deps)).toBe(1);
     expect(mensajes()[0].texto).toBe("Volvió a Disponibles: quien la tomó no le escribió en 24 h");
   });
+
+  it("la consulta vuelve a quedar sin dueña y sus presupuestos sin pedido sin vendedor/a", async () => {
+    B.agregar("serviceSalesLead", { id: "l1", workspaceId: "w1", status: "QUOTED" });
+    B.agregar("fotofficeConsulta", { id: "co1", workspaceId: "w1", leadId: "l1", clientId: "c1", vendedoraUserId: 5 });
+    B.agregar("fotofficePresupuesto", { id: "p1", workspaceId: "w1", clientId: "c1", consultaLeadId: "l1", status: "ENVIADO", vendedorUserId: 5 });
+    await tomada({ clientId: "c1" });
+    expect(await liberarVencidas(AHORA, deps)).toBe(1);
+    expect(B.datos.fotofficeConsulta[0].vendedoraUserId).toBeNull();
+    expect(B.datos.fotofficePresupuesto[0].vendedorUserId).toBeNull();
+  });
 });

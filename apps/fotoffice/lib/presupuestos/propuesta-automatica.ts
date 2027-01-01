@@ -266,7 +266,7 @@ async function crearPresupuestoDelSistema(
 ): Promise<{ id: string; owner: number | null }> {
   const { workspaceId, borrador } = d;
   // Como en `crearPresupuesto`: quien tomó la consulta de evento del cliente es vendedor/a y responsable.
-  const vendedor = await vendedorDelCliente(tx, workspaceId, d.clientId);
+  const vendedor = await vendedorDelCliente(tx, workspaceId, d.clientId, d.leadId);
   const p = await tx.fotofficePresupuesto.create({
     data: {
       workspaceId,

@@ -31,6 +31,7 @@ beforeEach(() => {
   // Seña paga y saldo pendiente.
   B.agregar("fotofficePedidoCuota", { id: "sena", workspaceId: "ws-1", pedidoId: "ped-1", position: 1, dueDate: new Date("2026-11-01T00:00:00Z"), amountArs: "18000.00" });
   B.agregar("fotofficePedidoCuota", { id: "saldo", workspaceId: "ws-1", pedidoId: "ped-1", position: 2, dueDate: new Date("2026-11-30T00:00:00Z"), amountArs: "18000.00" });
+  B.agregar("fotofficeCobro", { id: "cob-1", workspaceId: "ws-1", pedidoId: "ped-1", receiptNumber: "R-1", receiptTokenHash: "hash-1", voidedAt: null });
   B.agregar("fotofficeCobroImputacion", { workspaceId: "ws-1", cobroId: "cob-1", cuotaId: "sena", amountArs: "18000.00" });
   B.agregar("fotofficeProyecto", { id: "pro-1", workspaceId: "ws-1", pedidoId: "ped-1", pedidoItemIndex: 0, number: "T-1", name: "Digitalización" });
   noDigitalizable("g1");
@@ -60,7 +61,36 @@ describe("cassette que no se pudo digitalizar: el pedido", () => {
     expect(tareas()).toEqual([expect.stringContaining("Cassette 3 no se pudo digitalizar: correspondía descontar 10.000 pesos")]);
   });
 
+  it("una sola cuota pagada en parte (pedido 2026-0086): descuenta los tres cassettes de lo que falta, sin bajar de lo cobrado", async () => {
+    const siete = [{ ...items[0]!, cantidad: 7 }];
+    Object.assign(pedido(), { items: siete, totals: calcularTotales(siete as never, null), totalArs: "84000.00" });
+    B.datos.fotofficePedidoCuota.splice(0);
+    B.datos.fotofficeCobroImputacion.splice(0);
+    B.agregar("fotofficePedidoCuota", { id: "unica", workspaceId: "ws-1", pedidoId: "ped-1", position: 1, dueDate: new Date("2026-12-10T00:00:00Z"), amountArs: "84000.00" });
+    B.agregar("fotofficeCobroImputacion", { workspaceId: "ws-1", cobroId: "cob-1", cuotaId: "unica", amountArs: "42000.00" });
+    for (const [i, id] of ["g1", "g2", "g3"].entries()) {
+      if (i > 0) noDigitalizable(id);
+      expect(await bonificarNoDigitalizable({ workspaceId: "ws-1", proyectoId: "pro-1", grabacionId: id, cassette: `Cassette ${i + 5}` })).toMatchObject({ estado: "APLICADA", bonificacionArs: 10000 });
+    }
+    expect(String(pedido().totalArs)).toBe("54000.00");
+    expect(montos()).toEqual(["54000.00"]);
+    expect(tareas()).toEqual([]);
+    // Un cuarto y un quinto: quedan 12.000 por cobrar, así que sólo entra uno.
+    noDigitalizable("g4");
+    noDigitalizable("g5");
+    expect(await bonificarNoDigitalizable({ workspaceId: "ws-1", proyectoId: "pro-1", grabacionId: "g4", cassette: "Cassette 4" })).toMatchObject({ estado: "APLICADA" });
+    expect(await bonificarNoDigitalizable({ workspaceId: "ws-1", proyectoId: "pro-1", grabacionId: "g5", cassette: "Cassette 3" })).toMatchObject({ estado: "A_MANO" });
+    expect(montos()).toEqual(["44000.00"]);
+  });
+
+  it("con una transferencia anunciada en la cuota: no se toca y queda la tarea", async () => {
+    B.agregar("fotofficeEsperaPago", { workspaceId: "ws-1", cuotaId: "saldo", estado: "ESPERANDO" });
+    expect(await bonificarNoDigitalizable({ workspaceId: "ws-1", proyectoId: "pro-1", grabacionId: "g1", cassette: "Cassette 2" })).toMatchObject({ estado: "A_MANO" });
+    expect(montos()).toEqual(["18000.00", "18000.00"]);
+  });
+
   it("el cliente ya pagó todo: no se toca el dinero cobrado y queda una tarea en el pedido", async () => {
+    B.agregar("fotofficeCobro", { id: "cob-2", workspaceId: "ws-1", pedidoId: "ped-1", receiptNumber: "R-2", receiptTokenHash: "hash-2", voidedAt: null });
     B.agregar("fotofficeCobroImputacion", { workspaceId: "ws-1", cobroId: "cob-2", cuotaId: "saldo", amountArs: "18000.00" });
     expect(await bonificarNoDigitalizable({ workspaceId: "ws-1", proyectoId: "pro-1", grabacionId: "g1", cassette: "Cassette 2" })).toMatchObject({ estado: "A_MANO" });
     expect(String(pedido().totalArs)).toBe("36000.00");

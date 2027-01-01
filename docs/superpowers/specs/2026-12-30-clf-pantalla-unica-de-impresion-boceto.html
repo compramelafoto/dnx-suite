@@ -1,0 +1,179 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Boceto: Imprimir y entregar</title>
+<meta name="claude:search" content="Boceto interactivo de una pantalla de fotógrafo para imprimir y entregar pedidos de fotos. Se tocan los cuatro pasos, se filtra por colegio o evento, se manda al laboratorio y se marca lo entregado, con datos inventados. Panel de trabajo claro, blanco y naranja, con una barra de pasos en forma de flechas.">
+<link href="https://fonts.googleapis.com/css2?family=Figtree:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+<style>
+:root{--n:#a9622a;--tinta:#1f2937;--gris:#5b6472;--linea:#e2e4e8;--claro:#fbf3eb}
+*{box-sizing:border-box;min-width:0}
+[hidden]{display:none!important}
+body{margin:0;color-scheme:light;background:#fff;color:var(--tinta);font:16px/1.5 Figtree,system-ui,sans-serif;overflow-x:clip}
+button,select,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:3px solid #1d4ed8;outline-offset:2px}
+.nota{background:#3b2413;color:#fff;padding:12px max(16px,4vw);font-size:14px;display:flex;flex-wrap:wrap;gap:8px 16px;align-items:center}
+.nota b{font-weight:700}
+.nota select{color:#1f2937;background:#fff;border:0;border-radius:8px;min-height:44px;padding:0 10px;font-size:16px;max-width:100%}
+main{max-width:1160px;margin:auto;padding:24px 16px 120px}
+h1{font-size:clamp(28px,4vw,36px);line-height:1.1;margin:0 0 6px;font-weight:800}
+h2{font-size:18px;margin:0}
+p{margin:0}
+.suave{color:var(--gris);font-size:15px}
+.filtros{display:grid;grid-template-columns:2fr 1.4fr 1fr;gap:12px;margin:20px 0}
+.filtros label,.campo{display:grid;gap:4px;font-size:14px;color:var(--gris)}
+.filtros input,.filtros select,.campo select,.campo input,.campo textarea{width:100%;min-height:44px;border:1px solid #c9ced6;border-radius:10px;background:#fff;padding:8px 10px;font-size:16px;color:var(--tinta)}
+.antes{background:#eef3fb;border-radius:14px;padding:12px 14px;display:flex;flex-wrap:wrap;gap:8px 12px;align-items:center;margin-bottom:14px}
+.antes button{border:1px solid #a9bfe3;background:#fff;border-radius:999px;min-height:44px;padding:0 14px;font-weight:600;font-size:15px}
+.antes button[aria-current]{background:#1e4583;color:#fff;border-color:#1e4583}
+.pasos{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));list-style:none;margin:0 0 16px;padding:0}
+.pasos button{width:calc(100% + 14px);min-height:78px;border:0;text-align:left;display:flex;align-items:center;gap:10px;padding:8px 22px 8px 30px;clip-path:polygon(0 0,calc(100% - 18px) 0,100% 50%,calc(100% - 18px) 100%,0 100%,18px 50%);background:#f1dfce;color:#50301a}
+.pasos li:nth-child(1) button{clip-path:polygon(0 0,calc(100% - 18px) 0,100% 50%,calc(100% - 18px) 100%,0 100%);padding-left:16px;background:#f7ebdf}
+.pasos li:nth-child(3) button{background:#ead0b8}
+.pasos li:nth-child(4) button{width:100%;clip-path:polygon(0 0,100% 0,100% 100%,0 100%,18px 50%);background:#e2c0a1}
+.pasos button[aria-current]{background:var(--n)!important;color:#fff}
+.pasos strong{font-size:28px;line-height:1}
+.pasos span{font-weight:700;font-size:15px;line-height:1.15}
+.hacer{background:var(--claro);border-radius:14px;padding:16px;display:grid;gap:12px;margin-bottom:16px}
+.fila{display:flex;flex-wrap:wrap;gap:10px;align-items:center}
+.pri,.sec{min-height:44px;border-radius:10px;padding:0 16px;font-weight:700;font-size:15px}
+.pri{background:var(--n);color:#fff;border:0}
+.sec{background:#fff;border:1px solid #c9ced6}
+button:disabled{opacity:.45;cursor:not-allowed}
+.ok{background:#e6f5ec;color:#12522f;border-radius:10px;padding:10px 12px;font-size:15px}
+.grupo{font-size:16px;margin:20px 0 6px;font-weight:700}
+.pedido{display:grid;grid-template-columns:44px 1.5fr 1.6fr 1.5fr auto;gap:12px;align-items:center;border-bottom:1px solid var(--linea);padding:10px 4px}
+.pedido input,.todos input{width:22px;height:22px;accent-color:var(--n);margin:0}
+.casilla{display:grid;place-items:center;min-height:44px}
+.pedido small,.lote small{color:var(--gris);font-size:14px;display:block}
+.chip{display:inline-block;border-radius:6px;padding:1px 8px;font-size:13px;font-weight:600;background:#e3ecfa;color:#1e4583}
+.chip.ev{background:#efe6fb;color:#55308e}
+.todos{display:flex;gap:12px;align-items:center;min-height:44px;padding-left:15px;font-size:15px;border-bottom:1px solid var(--linea)}
+.lotes{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:14px}
+.lote{border:1px solid var(--linea);border-radius:14px;padding:16px;display:grid;gap:10px;align-content:start}
+.fase{font-weight:600;font-size:15px}
+.vacio{padding:34px 16px;text-align:center;color:var(--gris);border:1px dashed #c9ced6;border-radius:14px}
+dialog{border:0;border-radius:18px;padding:22px;width:min(520px,calc(100vw - 24px));color:var(--tinta);box-shadow:0 20px 60px #0005;max-height:92vh;overflow:auto}
+dialog::backdrop{background:#1116}
+dialog form{display:grid;gap:14px}
+.envio{background:var(--claro);border-radius:10px;padding:10px 12px;font-size:15px}
+.envio ul{margin:4px 0 0;padding-left:20px}
+.dos{display:grid;grid-template-columns:1fr 1fr;gap:12px}
+@media(max-width:760px){
+ .filtros{grid-template-columns:1fr 1fr}.filtros label:first-child{grid-column:1/-1}
+ .pasos{grid-template-columns:1fr 1fr;gap:8px}
+ .pasos button,.pasos li:nth-child(n) button{width:100%;clip-path:none;border-radius:12px;padding:8px 12px;min-height:68px}
+ .pedido{grid-template-columns:44px minmax(0,1fr);gap:2px 8px;border:1px solid var(--linea);border-radius:12px;margin-bottom:10px;padding:12px 8px}
+ .pedido>*{grid-column:2}.pedido>.casilla{grid-column:1;grid-row:1/4}
+ .lotes,.dos{grid-template-columns:1fr}
+ .hacer .pri{width:100%}
+ .paso1 .hacer .pri{position:fixed;left:12px;right:12px;bottom:12px;width:auto;z-index:2;box-shadow:0 4px 20px #0005;min-height:52px}
+ .paso1 .hacer .pri:disabled{opacity:1;background:#6b7280}
+}
+</style>
+</head>
+<body>
+<div class="nota"><span><b>Boceto para mirar y tocar.</b> Los nombres son inventados y nada se manda.</span>
+<label>Verlo como fotógrafo de <select id="caso"><option value="todo">colegios y eventos</option><option value="colegio">sólo colegios</option><option value="evento">sólo eventos</option></select></label></div>
+<main id="pantalla">
+<h1>Imprimir y entregar</h1>
+<p class="suave">Todo lo que vendiste con copias, sea de un colegio o de un evento, desde que lo mandás al laboratorio hasta que lo entregás.</p>
+<div class="filtros">
+<label>Buscar<input id="buscar" type="search" placeholder="Nombre, número de pedido, lote…" autocomplete="off"></label>
+<label>Colegio o evento<select id="lugar"></select></label>
+<label id="lcurso">Curso<select id="curso"></select></label>
+</div>
+<div id="antes"></div>
+<ol class="pasos" id="pasos"></ol>
+<div id="cuerpo"></div>
+</main>
+<dialog id="dlg" aria-labelledby="dt"></dialog>
+<script>
+{
+const $=s=>document.querySelector(s);
+const LUG={esc:'Escuela del Parque',jar:'Jardín Los Robles',tor:'Torneo de patín',mar:'Maratón de primavera'};
+const col=k=>k==='esc'||k==='jar';
+let id=4100;
+const P=(nom,lug,curso,que,paso,x={})=>({id:++id,nom,lug,curso,que,paso,...x});
+const base=()=>[
+P('Alma Ríos','esc','5° A','Carpeta y 2 copias 15×21',1,{lib:1}),P('Bruno Paz','esc','5° A','Carpeta',1,{lib:1}),P('Clara Vega','esc','5° B','Carpeta y 1 copia 20×30',1,{lib:1}),
+P('Dante Sosa','esc','5° B','3 copias 15×21',1),P('Familia Luna','esc','','2 copias 13×18',1,{suelta:1}),P('Emma Gil','jar','Sala 5','Carpeta',1,{lib:1}),
+P('Fabián Costa','tor','','4 copias 20×30',1),P('Gina Molina','tor','','1 copia 30×45',1,{lab:'Fotolab Centro'}),P('Hugo Ferrer','mar','','2 copias 15×21',1),
+P('Iara Blanco','esc','4° A','Carpeta',2,{lib:1,lote:'Lote 12 · 28/12'}),P('Joaquín Rey','esc','4° A','Carpeta',2,{lib:1,lote:'Lote 12 · 28/12'}),P('Kiara Núñez','esc','4° A','2 copias 15×21',2,{lote:'Lote 12 · 28/12'}),
+P('Lautaro Díaz','mar','','3 copias 15×21',2,{lote:'Lote 13 · 29/12'}),P('Mora Suárez','mar','','1 copia 20×30',2,{lote:'Lote 13 · 29/12'}),
+P('Nina Ortiz','jar','Sala 4','Carpeta',3,{lib:1}),P('Olivia Peralta','jar','Sala 4','Carpeta',3,{lib:1,avis:1}),P('Pedro Acosta','tor','','2 copias 20×30',3,{avis:1}),
+P('Renata Ibarra','esc','3° A','Carpeta',4,{lib:1}),P('Simón Cáceres','tor','','1 copia 15×21',4),
+P('Tomás Vidal','esc','2° A','Pack carpeta',0,{pre:'elegir'}),P('Uma Correa','esc','2° A','Pack carpeta',0,{pre:'elegir'}),P('Valentín Ruiz','esc','2° B','Pack carpeta',0,{pre:'revisar'}),P('Zoe Medina','jar','Sala 5','Pack carpeta',0,{pre:'cambios'})];
+let D=base(),paso=1,pre='',sel=new Set(),msj='',nl=14;
+const FASE={'Lote 12 · 28/12':'El laboratorio ya descargó las fotos','Lote 13 · 29/12':'Enviado, el laboratorio todavía no lo abrió'};
+const TIT=['','Para imprimir','En el laboratorio','Listos para entregar','Entregados'];
+const PRE={elegir:'Falta elegir las fotos',revisar:'Falta revisar el diseño',cambios:'Esperando cambios'};
+const n=(c,u,v)=>c+' '+(c===1?u:v);
+const delCaso=o=>$('#caso').value==='todo'||($('#caso').value==='colegio')===col(o.lug);
+const visto=()=>D.filter(o=>delCaso(o)&&(!$('#lugar').value||o.lug===$('#lugar').value)&&(!$('#curso').value||o.curso===$('#curso').value)&&[o.nom,o.id,o.que,o.curso,o.lote,LUG[o.lug]].join(' ').toLowerCase().includes($('#buscar').value.trim().toLowerCase().replace(/[<>&]/g,'')));
+function filtros(){
+ const v=$('#lugar').value,k=Object.keys(LUG).filter(x=>delCaso({lug:x}));
+ const g=(t,a)=>a.length?`<optgroup label="${t}">${a.map(x=>`<option value="${x}">${LUG[x]}</option>`).join('')}</optgroup>`:'';
+ $('#lugar').innerHTML='<option value="">Todos</option>'+g('Colegios',k.filter(col))+g('Eventos',k.filter(x=>!col(x)));
+ $('#lugar').value=k.includes(v)?v:'';
+ cursos();
+}
+function cursos(){const l=$('#lugar').value;$('#lcurso').hidden=!col(l);
+ $('#curso').innerHTML='<option value="">Todos</option>'+[...new Set(D.filter(o=>o.lug===l&&o.curso).map(o=>o.curso))].sort().map(c=>`<option>${c}</option>`).join('')}
+const chip=o=>`<span class="chip ${col(o.lug)?'':'ev'}">${LUG[o.lug]}</span>`;
+const fila=(o,acc='')=>`<div class="pedido">${paso===1||paso===3?`<label class="casilla"><input type="checkbox" data-s="${o.id}" aria-label="Marcar a ${o.nom}" ${sel.has(o.id)?'checked':''}></label>`:'<span class="casilla"></span>'}<div><b>${o.nom}</b><small>Pedido #${o.id}</small></div><div>${chip(o)}<small>${o.curso||(o.suelta?'Compra suelta, sin curso':'')}</small></div><div>${o.que}${o.lab?`<small>El cliente retira en ${o.lab}</small>`:''}</div><div>${acc}</div></div>`;
+const todos=v=>`<label class="todos"><input type="checkbox" id="mt" ${v.length&&v.every(o=>sel.has(o.id))?'checked':''}>Marcar todos (${v.length})</label>`;
+const vacio=t=>`<p class="vacio">${t}</p>`;
+function pinta(){
+ const v=visto(),pr=v.filter(o=>o.paso===0);
+ if(!pr.length)pre='';
+ $('#antes').innerHTML=pr.length?`<div class="antes"><b>Antes de imprimir</b><span class="suave">Sólo packs de colegio:</span>${Object.keys(PRE).filter(k=>pr.some(o=>o.pre===k)).map(k=>`<button data-pre="${k}" ${pre===k?'aria-current="true"':''}>${PRE[k]}: ${pr.filter(o=>o.pre===k).length}</button>`).join('')}</div>`:'';
+ $('#pasos').innerHTML=[1,2,3,4].map(i=>`<li><button data-p="${i}" ${!pre&&paso===i?'aria-current="step"':''}><strong>${v.filter(o=>o.paso===i).length}</strong><span>${i}. ${TIT[i]}</span></button></li>`).join('');
+ $('#pantalla').className=!pre&&paso===1?'paso1':'';
+ const a=v.filter(o=>o.paso===paso),m=a.filter(o=>sel.has(o.id)),va=m.length?m:a;
+ const aviso=msj?`<p class="ok" role="status">${msj}</p>`:'';
+ let h='';
+ if(pre){const q=pr.filter(o=>o.pre===pre),p0=paso;paso=0;
+  h=`<section class="hacer"><h2>${PRE[pre]}</h2><p>${{elegir:'Les toca a las familias, o a vos si la preventa lo dice. Cuando eligen, el pedido avanza solo.',revisar:'Mirá cada diseño y aprobalo. Al aprobarlo pasa solo a «Para imprimir».',cambios:'Le pediste algo a la familia y falta su respuesta.'}[pre]}</p><div class="fila"><button class="pri" data-x="pre">${{elegir:'Avisar a las familias',revisar:'Revisar de corrido',cambios:'Abrir el diseño'}[pre]} (${q.length})</button></div>${aviso}</section>`+q.map(o=>fila(o)).join('');paso=p0;
+ }else if(paso===1)h=`<section class="hacer"><h2>Mandá las copias al laboratorio</h2><p class="suave">${m.length?`Va sólo lo que marcaste.`:'Si no marcás nada, va todo lo que ves en la lista.'} No hay que descargar nada ni existe un máximo de 15.</p><div class="fila"><button class="pri" data-x="mandar" ${a.length?'':'disabled'}>Mandar al laboratorio (${va.length})</button><button class="sec" data-x="yo" ${m.length?'':'disabled'}>Ya los imprimí yo</button></div>${aviso}</section>${a.length?todos(a)+a.map(o=>fila(o)).join(''):vacio('No hay nada para imprimir con estos filtros.')}`;
+ else if(paso===2){const L=[...new Set(a.map(o=>o.lote))];
+  h=`<section class="hacer"><h2>El laboratorio lo está imprimiendo</h2><p class="suave">Cuando te lo devuelva, tocá «Ya volvió impreso» en su lote.</p>${aviso}</section>${L.length?`<div class="lotes">${L.map(l=>{const q=a.filter(o=>o.lote===l);return`<article class="lote"><div><b>${l}</b><small>${q[0].lab||'Fotolab Norte'} · ${n(q.length,'pedido','pedidos')} · ${[...new Set(q.map(o=>LUG[o.lug]))].join(', ')}</small></div><p class="fase">${FASE[l]||'Enviado recién'}</p><details><summary>Ver los pedidos</summary>${q.map(o=>`<small>${o.nom} · ${o.que}</small>`).join('')}</details><div class="fila"><button class="pri" data-v="${l}">Ya volvió impreso</button><button class="sec" data-x="eti">Etiquetas</button><button class="sec" data-x="mas">Más opciones</button></div></article>`}).join('')}</div>`:vacio('No hay lotes en el laboratorio.')}`}
+ else if(paso===3){const f=a.filter(o=>!o.avis),y=a.filter(o=>o.avis),g=(t,q)=>q.length?`<h3 class="grupo">${t} (${q.length})</h3>`+q.map(o=>fila(o,`<button class="sec" data-e="${o.id}">Entregado</button>`)).join(''):'';
+  h=`<section class="hacer"><h2>Avisá y entregá</h2><p class="suave">También se marcan escaneando el QR del sobre con el celular.</p><div class="fila"><button class="pri" data-x="avisar" ${va.some(o=>!o.avis)?'':'disabled'}>Avisar que ya están (${va.filter(o=>!o.avis).length})</button><button class="sec" data-x="entregar" ${m.length?'':'disabled'}>Marcar entregados${m.length?` (${m.length})`:''}</button></div>${aviso}</section>${a.length?g('Falta avisarles',f)+g('Ya avisados, falta que retiren',y):vacio('No hay nada listo para entregar.')}`}
+ else h=`<section class="hacer"><h2>Terminados</h2><p class="suave">Si marcaste uno por error, lo podés volver atrás.</p>${aviso}</section>${a.length?a.map(o=>fila(o,`<button class="sec" data-r="${o.id}">Volver atrás</button>`)).join(''):vacio('Todavía no entregaste ninguno con estos filtros.')}`;
+ $('#cuerpo').innerHTML=h;
+}
+const elegidos=()=>{const a=visto().filter(o=>o.paso===paso),m=a.filter(o=>sel.has(o.id));return m.length?m:a};
+function abre(html,alConfirmar){$('#dlg').innerHTML=`<form method="dialog">${html}<div class="fila"><button class="pri" value="si">${alConfirmar.t}</button><button class="sec" value="no">Cancelar</button></div></form>`;$('#dlg').returnValue='';$('#dlg').onclose=()=>{if($('#dlg').returnValue==='si')alConfirmar.f();};$('#dlg').showModal()}
+const listo=t=>{msj=t;sel.clear();pinta()};
+function mandar(){const q=elegidos(),fijo=q.filter(o=>o.lab),r=q.filter(o=>!o.lab),c=r.filter(o=>o.lib||(col(o.lug)&&!o.suelta)),e=r.filter(o=>!c.includes(o));
+ const E=[[c,'Colegios, ordenado por curso y alumno','Fotolab Norte'],[e,'Copias sueltas y eventos','Fotolab Norte'],[fijo,'El cliente retira ahí','Fotolab Centro']].filter(x=>x[0].length);
+ abre(`<h2 id="dt">Mandar ${n(q.length,'pedido','pedidos')} al laboratorio</h2><label class="campo">Laboratorio<select><option>Fotolab Norte (el de siempre)</option><option>Fotolab Centro</option></select></label><div class="envio">Sale en ${n(E.length,'lote','lotes')}, lo separamos nosotros:<ul>${E.map(x=>`<li><b>${n(x[0].length,'pedido','pedidos')}</b> a ${x[2]}: ${x[1].toLowerCase()}</li>`).join('')}</ul></div>${q.some(o=>o.lib)?'<label class="campo">Archivos de las carpetas<select><option>JPG</option><option>PDF</option></select></label>':''}<div class="dos"><label class="campo">Cómo vuelve<select><option>Lo retiro yo</option><option>Lo envía el laboratorio</option></select></label><label class="campo">Para cuándo (opcional)<input type="date"></label></div><label class="campo">Mensaje (opcional)<textarea rows="2"></textarea></label><p class="suave">Al laboratorio le llega un correo con el enlace para bajar todo.</p>`,{t:'Mandar al laboratorio',f(){E.forEach(x=>{const l=`Lote ${nl++} · 30/12`;x[0].forEach(o=>{o.paso=2;o.lote=l})});paso=2;listo(`Listo: ${n(q.length,'pedido mandado','pedidos mandados')} en ${n(E.length,'lote','lotes')}.`)}})}
+function volvio(l){const q=D.filter(o=>o.lote===l&&o.paso===2),c=q.some(o=>col(o.lug));
+ abre(`<h2 id="dt">¿Volvió impreso todo el ${l}?</h2><p>${n(q.length,'pedido pasa','pedidos pasan')} a «Listos para entregar».</p><p class="envio">${c?'<b>No se le avisa a nadie todavía.</b> En el paso 3 les escribís a las familias cuándo y dónde retirar.':`<b>Le avisamos por correo a ${n(q.length,'cliente','clientes')}</b> que sus copias ya están.`}</p>`,{t:'Sí, volvió impreso',f(){q.forEach(o=>{o.paso=3;if(!c)o.avis=1});paso=3;listo(`Listo: ${n(q.length,'pedido','pedidos')} para entregar.`)}})}
+$('#pantalla').addEventListener('click',ev=>{const b=ev.target.closest('button');if(!b)return;const d=b.dataset,q=elegidos();
+ if(d.p){paso=+d.p;pre='';listo('')}
+ else if(d.pre){pre=d.pre;listo('')}
+ else if(d.v)volvio(d.v);
+ else if(d.e||d.r){const o=D.find(x=>x.id==(d.e||d.r));o.paso=d.e?4:3;listo(d.e?`${o.nom}: entregado.`:`${o.nom} volvió a «Listos para entregar».`)}
+ else if(d.x==='mandar')mandar();
+ else if(d.x==='yo'){q.forEach(o=>o.paso=3);paso=3;listo(`Listo: ${n(q.length,'pedido','pedidos')} para entregar, sin pasar por el laboratorio.`)}
+ else if(d.x==='entregar'){q.forEach(o=>o.paso=4);listo(`${n(q.length,'pedido entregado','pedidos entregados')}.`)}
+ else if(d.x==='avisar'){const f=q.filter(o=>!o.avis);abre(`<h2 id="dt">Avisar a ${n(f.length,'familia o cliente','familias o clientes')}</h2><label class="campo">Mensaje<textarea rows="4">¡Hola! Las fotos ya están listas. Las podés retirar el viernes de 9 a 12 en secretaría.</textarea></label>`,{t:'Mandar el aviso',f(){f.forEach(o=>o.avis=1);listo('Aviso mandado.')}})}
+ else if(d.x==='mas')listo('Acá irían: bajar el lote, el remito, sacar un pedido, marcar pagado al laboratorio y deshacer.');
+ else if(d.x==='eti')listo('Acá se abriría el PDF con las etiquetas de los sobres.');
+ else if(d.x==='pre')listo('Acá se abre lo mismo que hoy usás en «Pedidos escolares».');
+});
+$('#pantalla').addEventListener('change',ev=>{const t=ev.target;
+ if(t.id==='mt'){visto().filter(o=>o.paso===paso).forEach(o=>t.checked?sel.add(o.id):sel.delete(o.id));msj='';pinta()}
+ else if(t.dataset.s){t.checked?sel.add(+t.dataset.s):sel.delete(+t.dataset.s);msj='';pinta();$(`[data-s="${t.dataset.s}"]`)?.focus()}
+ else if(t.id==='lugar'){cursos();listo('')}else if(t.id==='curso')listo('')});
+$('#buscar').addEventListener('input',()=>listo(''));
+$('#caso').addEventListener('change',()=>{D=base();paso=1;pre='';filtros();listo('')});
+filtros();pinta();
+}
+</script>
+</body>
+</html>

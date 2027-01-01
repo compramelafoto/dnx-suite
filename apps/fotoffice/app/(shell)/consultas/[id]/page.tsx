@@ -3,6 +3,9 @@ import { notFound, redirect } from "next/navigation";
 import { AlarmClock, ArrowLeft, CircleX, MessageCircle, Quote, Trophy } from "lucide-react";
 import { IconoEntidad } from "@/components/entidades/entidad";
 import { PuntoSemaforo } from "@/components/consultas/punto-semaforo";
+import { BotonDuena } from "@/components/consultas/boton-duena";
+import { duenaDeLaFicha } from "@/lib/consultas/disponibles";
+import { normalizarRol } from "@/lib/access/roles";
 import { semaforosDeConsultas } from "@/lib/consultas/semaforo";
 import { MasDatos } from "@/components/campos/mas-datos";
 import { Mensaje } from "@/components/mensajes/mensaje";
@@ -102,6 +105,10 @@ export default async function FichaConsultaPage({
   // Editar los datos y los participantes: "Gestionar" en Consultas. Las notas, etiquetas y
   // adjuntos del contacto son datos de Clientes: se muestran (sólo para leer) con "Ver" ahí.
   const puedeEditar = puede(acceso, "operar", SERVICE_LEADS_MODULE_KEY);
+  // La dueña (quien la vende): la puede soltar ella, el dueño del espacio o un administrador.
+  const duena = await duenaDeLaFicha(workspace.id, id);
+  const rol = normalizarRol(acceso.role);
+  const puedeSoltar = puedeEditar && (duena?.userId === user.id || rol === "OWNER" || rol === "ADMIN");
   const veContacto = puede(acceso, "ver", CLIENTS_MODULE_KEY);
   // Sin "Ver" en Clientes (R10), los datos de otros contactos no salen del servidor: sólo si hay
   // un posible duplicado (para el aviso), sin nombres.
@@ -266,6 +273,13 @@ export default async function FichaConsultaPage({
               : { fechaSuperpuesta: datosConsulta.superpuestas, posibleDuplicado: hayPosibleDuplicado }
           }
         />
+      ) : null}
+
+      {duena ? (
+        <div className="fo-card flex flex-wrap items-center justify-between gap-2 text-sm">
+          <p className="text-[var(--fo-text)]">Dueña: {duena.nombre}</p>
+          {puedeSoltar && (recorrido === null || recorrido.abierto) ? <BotonDuena leadId={id} accion="soltar" /> : null}
+        </div>
       ) : null}
 
       {/* Lo de todos los días, a la vista: en qué paso está, quién la lleva y cerrarla (Ganada / Perdida). */}

@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  calcularBonificacion, descuentoDelRenglonMinor, itemsConBonificacion, repartirBonificacion, textoBonificacion, totalesConBonificacion,
+  calcularBonificacion, descuentoDelRenglonMinor, itemsConBonificacion, textoBonificacion, totalesConBonificacion,
   validarPrecioNoDigitalizable,
 } from "./bonificacion";
 import { calcularTotales } from "@/lib/presupuestos/totales";
@@ -79,25 +79,6 @@ describe("renglón y totales con la bonificación", () => {
     expect(itemsConBonificacion(con, "m1", 1000000, -10000)![0]).toMatchObject({ descuento: null });
     expect(itemsConBonificacion(items, "otro", 0, 10000)).toBeNull();
     expect(itemsConBonificacion(items, "m1", 0, -10000)).toBeNull();
-  });
-});
-
-describe("repartirBonificacion", () => {
-  const cuotas = [
-    { id: "sena", position: 1, montoMinor: 600000, libre: false },
-    { id: "saldo", position: 2, montoMinor: 600000, libre: true },
-  ];
-  it("sale de la última cuota libre; si la deja en cero, se borra", () => {
-    expect(repartirBonificacion(cuotas, 400000)).toEqual([{ id: "saldo", montoMinor: 200000 }]);
-    expect(repartirBonificacion(cuotas, 600000)).toEqual([{ id: "saldo", montoMinor: 0 }]);
-  });
-  it("si las cuotas libres no alcanzan (el cliente ya pagó): null, no se toca nada", () => {
-    expect(repartirBonificacion(cuotas, 700000)).toBeNull();
-    expect(repartirBonificacion([{ ...cuotas[0]! }], 100)).toBeNull();
-  });
-  it("de la última hacia atrás, por varias cuotas", () => {
-    const tres = [...cuotas, { id: "c3", position: 3, montoMinor: 100000, libre: true }];
-    expect(repartirBonificacion(tres, 300000)).toEqual([{ id: "c3", montoMinor: 0 }, { id: "saldo", montoMinor: 400000 }]);
   });
 });
 

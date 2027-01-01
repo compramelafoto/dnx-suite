@@ -5,7 +5,7 @@ import { prisma } from "@repo/db";
 import { appUrl } from "@/lib/app-url";
 import { clientDisplayName } from "@/lib/clients/display";
 import { esTablaFaltante, esTokenValido, rutaPublica } from "./base";
-import { faltantesDeFabrica } from "./de-fabrica";
+import { copiasParaActualizar, faltantesDeFabrica } from "./de-fabrica";
 import { enlacesDeEnvio, type EnlacesDeEnvio } from "./mensaje";
 import { agruparPorSeccion, normalizarRespuestas, TOPE_ENVIO, type ErrorDeRespuesta, type GrupoDeRespuestas } from "./respuestas";
 import { leerDefinicion, leerRespuestasGuardadas, type DefinicionCuestionario, type RespuestaGuardada } from "./tipos";
@@ -57,11 +57,16 @@ export async function nombreDelEstudio(workspaceId: string): Promise<{ nombre: s
 /**
  * Crea los cuestionarios de fábrica que le falten al workspace. Idempotente: `skipDuplicates`
  * sobre el único (workspaceId, clave), así dos pedidos a la vez no duplican nada. Uno que el
- * estudio desactivó no se vuelve a activar, y uno que editó no se pisa.
+ * estudio desactivó no se vuelve a activar, y lo que editó no se pisa: de una versión vieja de
+ * fábrica sólo se actualizan los textos que siguen como venían.
  */
 export async function asegurarCuestionariosDeFabrica(workspaceId: string): Promise<void> {
   await tolerante("asegurar de fábrica", undefined, async () => {
-    const existentes = await prisma.fotofficeCuestionario.findMany({ where: { workspaceId }, select: { clave: true } });
+    const existentes = await prisma.fotofficeCuestionario.findMany({ where: { workspaceId }, select: { id: true, clave: true, definicion: true } });
+    // Las copias que nadie editó pasan solas a la versión nueva de fábrica (bodas con los nombres de la pareja).
+    for (const c of copiasParaActualizar(existentes.map((e) => ({ ...e, definicion: leerDefinicion(e.definicion) })))) {
+      await prisma.fotofficeCuestionario.updateMany({ where: { id: c.id, workspaceId }, data: { definicion: c.definicion as unknown as object } });
+    }
     const faltan = faltantesDeFabrica(existentes.map((e) => e.clave));
     if (faltan.length === 0) return;
     await prisma.fotofficeCuestionario.createMany({

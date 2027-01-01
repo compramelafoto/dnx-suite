@@ -209,3 +209,20 @@ describe("resolverDesdeMiDia", () => {
     expect(H.resolver).not.toHaveBeenCalled();
   });
 });
+
+describe("resolverDesdeMiDia: seguimiento de consultas", () => {
+  const pedir = { agente: "SEGUIMIENTO" as const, tipo: "SEGUIMIENTO" as const, id: "seg1" };
+
+  it("acepta «perdida» con su motivo y lo pasa", async () => {
+    H.resolver.mockReset().mockResolvedValue({ ok: true, texto: "Listo" });
+    expect(await resolverDesdeMiDia({ ...pedir, accion: "PERDIDA", motivoId: "m1" })).toEqual({ ok: true, texto: "Listo" });
+    expect(H.resolver.mock.calls[0]![1]).toEqual({ ...pedir, accion: "PERDIDA", pedido: undefined, motivoId: "m1" });
+  });
+
+  it("«posponer» y «perdida» sólo para Seguimiento", async () => {
+    H.resolver.mockReset();
+    const r = await resolverDesdeMiDia({ agente: "PERIODISTA", tipo: "NOTA", id: "n1", accion: "PERDIDA" });
+    expect(r.ok).toBe(false);
+    expect(H.resolver).not.toHaveBeenCalled();
+  });
+});

@@ -91,7 +91,7 @@ export function AvisosForm({ ajustes, responsables }: { ajustes: AjustesAvisos; 
         </div>
         <div className="fo-field-stack max-w-md">
           <label className="fo-label" htmlFor="avisos-comision-evento">
-            Comisión por venta de evento (%)
+            Comisión por venta (%)
           </label>
           <input
             id="avisos-comision-evento"

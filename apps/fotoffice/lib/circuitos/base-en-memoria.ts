@@ -109,12 +109,28 @@ const TABLAS = [
   "fotofficeEquipoFicha", "fotofficeTelegramPersona",
   // «Mi día» (etapa 3): agentes con persona responsable.
   "fotofficeAgenteResponsable", "fotofficeAgenteMensaje", "fotofficeSaludo",
+  // Agente de Cobranzas.
+  "fotofficeCobranza",
+  // Agente de Seguimiento de consultas.
+  "fotofficeSeguimiento",
   // Tarjetas souvenir automáticas.
   "fotofficeTarjetasAjustes", "fotofficeTarjetasArmado", "fotofficeCuestionarioEnvio",
   // Vigía y propuestas para aprobar.
   "fotofficeVigiaAjustes", "fotofficeVigiaAviso", "fotofficePropuesta",
   // Conexión del conector con Claude.
   "mcpOAuthClient", "mcpOAuthCode", "mcpOAuthToken",
+  "fotofficeConectorAjustes", "fotofficeConectorPersona", "fotofficeConectorConexion", "fotofficeConectorRegistro",
+  // Coberturas de una institución (el conector busca, muestra e invita).
+  "coverage", "coverageRole", "coverageAssignment", "coverageApplication", "coverageCall", "coverageEvent", "coverageCollaboratorProfile",
+  // Caja y facturación (el conector): pases, conteos de billetes, comprobantes, perfil fiscal, ventas y el tope del monotributo.
+  "cashTransfer", "cashCount", "fotofficeInvoice", "fotofficeFiscalProfile", "fotofficeArcaCredential", "sale", "fotofficeInformesAjustes",
+  // Sitio web desde el conector: blog, portfolio y visitas.
+  "blogTag", "blogPostTag", "blogAuthor", "fotofficeTrabajoFoto", "fotofficeSitioVisita", "fotofficeWorkspaceWebsite",
+  // Correo a socios: campañas libres, sus envíos y las bajas (el conector las prepara y las manda).
+  "fotofficeMailingMessage", "fotofficeMailingSettings", "fotofficeEmailCampaign", "fotofficeEmailDelivery", "fotofficeEmailOptOut",
+  "fotofficeWorkspaceDomain", "memberCategory",
+  // Equipo, digitalización y cursos (el conector): comisiones de venta, descargas de videos y cursos con sus inscriptos.
+  "fotofficeComisionVendedor", "fotofficeComisionProducto", "digitalizacionDescarga", "course", "courseInstance", "courseEnrollment",
 ] as const;
 export type Tabla = (typeof TABLAS)[number];
 
@@ -129,6 +145,9 @@ const RELACIONES: Record<string, { columna: string; tabla: Tabla }> = {
   entrega: { columna: "entregaId", tabla: "digitalizacionEntrega" },
   // El ítem de un pedido de impresión (otras tablas tienen una columna `order` numérica: ver `cumple`).
   order: { columna: "orderId", tabla: "fotofficePrintOrder" },
+  coverage: { columna: "coverageId", tabla: "coverage" },
+  call: { columna: "callId", tabla: "coverageCall" },
+  coverageProfile: { columna: "coverageProfileId", tabla: "coverageCollaboratorProfile" },
 };
 
 const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
@@ -182,6 +201,14 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
   fotofficeSaludo: () => ({
     estado: "PENDIENTE", correcciones: 0, correccionesPedidas: [], creadoEn: new Date(), resueltoEn: null, resueltoPor: null,
   }),
+  fotofficeCobranza: () => ({
+    via: null, texto: "", estado: "PENDIENTE", error: null, correcciones: 0, correccionesPedidas: [], creadaEn: new Date(),
+    resueltaEn: null, resueltaPor: null, avisoDaniel: null,
+  }),
+  fotofficeSeguimiento: () => ({
+    via: null, texto: "", estado: "PENDIENTE", error: null, correcciones: 0, correccionesPedidas: [], creadaEn: new Date(),
+    resueltaEn: null, resueltaPor: null,
+  }),
   fotofficeTarjetasAjustes: () => ({ encendido: false, circuitId: null, aprobadores: [], proveedorId: null, updatedAt: new Date() }),
   fotofficeTarjetasArmado: () => ({
     nombre: null, cantidad: 60, estado: "PARA_APROBAR", version: 0, aprobadoPorUserId: null, aprobadoAt: null, enviadoAt: null,
@@ -190,6 +217,10 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
   fotofficeCuestionarioEnvio: () => ({ estado: "PENDIENTE", respuestas: null, createdAt: new Date(), respondidoEn: null }),
   fotofficeVigiaAjustes: () => ({ encendido: false, encendidoDesde: null, cuentasPropias: [], updatedAt: new Date() }),
   fotofficeVigiaAviso: () => ({ clasificacion: null, avisadoUserId: null, enviadoEn: null, intentos: 0, createdAt: new Date() }),
+  fotofficeConectorAjustes: () => ({ encendido: false, updatedAt: new Date() }),
+  fotofficeConectorPersona: () => ({ habilitada: false, updatedAt: new Date() }),
+  fotofficeConectorConexion: () => ({ createdAt: new Date() }),
+  fotofficeConectorRegistro: () => ({ createdAt: new Date() }),
   mcpOAuthClient: () => ({ createdAt: new Date() }),
   mcpOAuthCode: () => ({ usedAt: null }),
   mcpOAuthToken: () => ({ revokedAt: null, lastUsedAt: null, createdAt: new Date() }),
@@ -198,6 +229,9 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
     resultado: null, telegramChatId: null, telegramMessageId: null, createdAt: new Date(), resueltaEn: null,
   }),
   fotofficeRolEquipo: () => ({ updatedAt: new Date() }),
+  coverage: () => ({ status: "PLANIFICADA", addressLine: null, city: null, instructions: null, coordinatorUserId: null }),
+  coverageRole: () => ({ vacancies: 1, startsAt: null, endsAt: null, createdAt: new Date() }),
+  coverageAssignment: () => ({ respondBy: null, criteria: null, createdAt: new Date() }),
   fotofficeTareaFija: () => ({ rol: null, rolUserId: null, activa: true, createdAt: new Date(), updatedAt: new Date() }),
   fotofficePuntoRecepcion: () => ({ responsableUserId: null, activo: true, createdAt: new Date(), updatedAt: new Date() }),
   fotofficeJourney: () => ({
@@ -240,7 +274,7 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
   fotofficeConsulta: () => ({
     originId: null, referrerClientId: null, estimatedValue: null, expectedCloseDate: null, eventStartsAt: null,
     eventTimeKnown: false, venue: null, ceremonyVenue: null, receptionVenue: null, city: null, guests: null,
-    partnerOneName: null, partnerTwoName: null, createdAt: new Date(), updatedAt: new Date(),
+    partnerOneName: null, partnerTwoName: null, vendedoraUserId: null, createdAt: new Date(), updatedAt: new Date(),
   }),
   fotofficeConsultaCategoria: () => ({ order: 0, archivedAt: null, legacyEventType: null, createdAt: new Date() }),
   fotofficeOrigen: () => ({ order: 0, archivedAt: null, createdAt: new Date() }),
@@ -457,6 +491,19 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
     clientId: null, proyectoId: null, correo: null, nombreSugerido: null, detalleSugerido: null, estado: "ENVIADA", canal: null,
     enviadaAt: new Date(), respondidaAt: null, claveIdempotencia: null, createdByUserId: null,
   }),
+  fotofficeMailingMessage: () => ({
+    imageUrl: null, ctaLabel: null, ctaUrl: null, categoryIds: [], specialties: [], status: "DRAFT", scheduledAt: null, createdByUserId: null,
+    approvalRequestedAt: null, approvedByUserId: null, approvedAt: null, campaignId: null, sentAt: null, createdAt: new Date(), updatedAt: new Date(),
+  }),
+  fotofficeMailingSettings: () => ({ bulkEnabled: false, weeklyBlogDigest: false, requireApproval: false }),
+  fotofficeEmailCampaign: () => ({
+    status: "SENDING", recipientsTotal: 0, sentCount: 0, failedCount: 0, optedOutCount: 0, messageId: null, createdAt: new Date(), finishedAt: null,
+  }),
+  fotofficeEmailDelivery: () => ({
+    memberId: null, firstName: null, status: "PENDING", claimedAt: null, resendId: null, error: null, sentAt: null, deliveredAt: null,
+    openedAt: null, clickedAt: null, bouncedAt: null, complainedAt: null, createdAt: new Date(),
+  }),
+  memberCategory: () => ({ isActive: true, order: 0 }),
   fotofficeTestimonioAjustes: () => ({ automaticoEncendido: false, diasDespues: 7, encendidoAt: null, avisarAlEquipo: true, updatedAt: new Date() }),
 };
 
@@ -516,6 +563,7 @@ export function crearBaseEnMemoria() {
           if (op === "startsWith") return String(v).startsWith(String(x));
           // Como Prisma en una columna de lista (`String[]`): `{ has: x }` = la lista contiene x.
           if (op === "has") return Array.isArray(v) && v.some((y) => igual(y, x));
+          if (op === "hasSome") return Array.isArray(v) && (x as unknown[]).some((y) => v.some((w) => igual(w, y)));
           if (op === "contains") {
             const a = String(v), b = String(x);
             return c.mode === "insensitive" ? a.toLowerCase().includes(b.toLowerCase()) : a.includes(b);
@@ -559,14 +607,20 @@ export function crearBaseEnMemoria() {
     fotofficeTarjetasArmado: [{ columnas: ["proyectoId"] }],
     fotofficeVigiaAjustes: [{ columnas: ["workspaceId"] }],
     mcpOAuthCode: [{ columnas: ["codeHash"] }],
+    fotofficeConectorAjustes: [{ columnas: ["workspaceId"] }],
+    fotofficeConectorPersona: [{ columnas: ["workspaceId", "userId"] }],
+    fotofficeConectorConexion: [{ columnas: ["clientId", "userId"] }],
     fotofficeVigiaAviso: [{ columnas: ["refId", "momento", "tipo"] }],
     // «Mi día»: único parcial (workspaceId, origenKey) donde origenKey no es null, como en la migración.
     fotofficeTask: [{ columnas: ["workspaceId", "origenKey"], aplica: (f) => f.origenKey !== null && f.origenKey !== undefined }],
     fotofficeMiDiaAjustes: [{ columnas: ["workspaceId"] }],
     fotofficeRolEquipo: [{ columnas: ["workspaceId", "rol"] }],
+    coverageAssignment: [{ columnas: ["coverageId", "memberId"] }],
     fotofficeAgenteResponsable: [{ columnas: ["workspaceId", "agente"] }],
     fotofficeAgenteMensaje: [{ columnas: ["chatId", "messageId"] }],
     fotofficeSaludo: [{ columnas: ["workspaceId", "clientId", "fechaEvento", "anio"] }],
+    fotofficeCobranza: [{ columnas: ["pedidoId", "vencimientoBase", "paso"] }],
+    fotofficeSeguimiento: [{ columnas: ["versionId", "paso", "dia"] }],
     // Buscador: único con NULLS NOT DISTINCT (ciudad y nicho nulos cuentan como iguales; `igual` trata null === null).
     dnxBuscadorTarea: [{ columnas: ["region", "provincia", "ciudad", "tipo", "nicho", "fuente"] }],
     // Vendedor: un hilo por contacto, token y resendId únicos, y dos únicos parciales sobre el modelo de cada grupo.
@@ -741,6 +795,10 @@ export function crearBaseEnMemoria() {
       { columnas: ["claveIdempotencia"], aplica: (f) => f.claveIdempotencia !== null && f.claveIdempotencia !== undefined },
     ],
     fotofficeTestimonioAjustes: [{ columnas: ["workspaceId"] }],
+    fotofficeMailingSettings: [{ columnas: ["workspaceId"] }],
+    fotofficeEmailCampaign: [{ columnas: ["dedupeKey"] }],
+    fotofficeEmailDelivery: [{ columnas: ["campaignId", "email"] }],
+    fotofficeEmailOptOut: [{ columnas: ["workspaceId", "email", "topic"] }],
     fotofficeWaMensaje: [
       { columnas: ["workspaceId", "waMessageId"], aplica: (f) => f.waMessageId !== null && f.waMessageId !== undefined },
       { columnas: ["chatId", "clientToken"], aplica: (f) => f.clientToken !== null && f.clientToken !== undefined },
@@ -791,6 +849,11 @@ export function crearBaseEnMemoria() {
         const f = ordenar(datos[tabla].filter((x) => cumple(x, a.where)), a.orderBy)[0];
         return f ? elegir(f, a.select) : null;
       },
+      findFirstOrThrow: async (a: { where?: Where; select?: Record<string, boolean> } = {}) => {
+        const f = datos[tabla].find((x) => cumple(x, a.where));
+        if (!f) throw Object.assign(new Error("No record was found"), { code: "P2025" });
+        return elegir(f, a.select);
+      },
       findMany: async (a: { where?: Where; select?: Record<string, boolean>; orderBy?: Orden | Orden[]; take?: number; skip?: number } = {}) =>
         ordenar(datos[tabla].filter((x) => cumple(x, a.where)), a.orderBy).slice(a.skip ?? 0, (a.skip ?? 0) + (a.take ?? Infinity)).map((x) => elegir(x, a.select)),
       count: async (a: { where?: Where } = {}) => datos[tabla].filter((x) => cumple(x, a.where)).length,
@@ -826,13 +889,18 @@ export function crearBaseEnMemoria() {
         verificarUnicidad(tabla, f);
         return elegir(f, a.select);
       },
-      /** Mínimo: agrupa por columnas y sólo admite `_count: true` o `{ _all: true }` (cantidad de filas por grupo). */
-      groupBy: async (a: { by: string[]; where?: Where; _count?: true | { _all: true }; _sum?: Record<string, true> }) => {
+      /** Mínimo: agrupa por columnas; `_count` es `true`, `{ _all: true }` o `{ columna: true }` (las filas donde no es null). */
+      groupBy: async (a: { by: string[]; where?: Where; _count?: true | Record<string, true>; _sum?: Record<string, true> }) => {
         const grupos = new Map<string, Fila>();
+        const columnas = typeof a._count === "object" ? Object.keys(a._count).filter((c) => c !== "_all") : [];
+        const noNulas = new Map<string, Record<string, number>>();
         for (const x of datos[tabla].filter((f) => cumple(f, a.where))) {
           const clave = JSON.stringify(a.by.map((c) => x[c] ?? null));
           const g = grupos.get(clave) ?? { ...Object.fromEntries(a.by.map((c) => [c, x[c] ?? null])), _count: 0 };
           g._count = (g._count as number) + 1;
+          const nn = noNulas.get(clave) ?? Object.fromEntries(columnas.map((c) => [c, 0]));
+          for (const c of columnas) if (x[c] !== null && x[c] !== undefined) nn[c]! += 1;
+          noNulas.set(clave, nn);
           if (a._sum) {
             const suma = (g._sum ?? {}) as Record<string, number>;
             for (const c of Object.keys(a._sum)) suma[c] = (suma[c] ?? 0) + Number(x[c] ?? 0);
@@ -841,7 +909,7 @@ export function crearBaseEnMemoria() {
           grupos.set(clave, g);
         }
         // Como Prisma: `_count: true` da un número; `_count: { _all: true }`, un objeto.
-        return [...grupos.values()].map((g) => (typeof a._count === "object" ? { ...g, _count: { _all: g._count } } : g));
+        return [...grupos.entries()].map(([k, g]) => (typeof a._count === "object" ? { ...g, _count: { ...(a._count._all ? { _all: g._count } : {}), ...noNulas.get(k) } } : g));
       },
       /** Mínimo: sólo `_max` de columnas numéricas (null si no hay filas). */
       /** Mínimo: `_max` y `_sum` de columnas numéricas (null si no hay filas, como Prisma). */

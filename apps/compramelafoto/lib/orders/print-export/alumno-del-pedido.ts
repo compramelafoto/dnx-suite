@@ -1,3 +1,5 @@
+import { textoCursoDelPedido } from "@/lib/preventa-canjeable/curso-del-pedido";
+
 /**
  * Alumno y curso de un pedido escolar canjeado desde un pack cobrado por fuera
  * (`redemptionPaymentRefsJson.kind = EXTERNAL_PREVENTA_PACK`). El pedido canjeado guarda como
@@ -15,6 +17,21 @@ export function alumnoDesdeRefs(refs: unknown): AlumnoDelPedido | null {
   if (!alumno) return null;
   const curso = typeof r.courseName === "string" && r.courseName.trim() ? r.courseName.trim() : null;
   return { alumno, curso };
+}
+
+/** Alumno y curso de una compra de la tienda escolar (`PreCompraOrder`): lo que cargó la familia. */
+export function alumnoDesdePreCompra(
+  pc: ({ studentFirstName?: string | null; studentLastName?: string | null } & Parameters<typeof textoCursoDelPedido>[0]) | null | undefined,
+): AlumnoDelPedido | null {
+  if (!pc) return null;
+  const alumno = [pc.studentFirstName, pc.studentLastName].map((x) => x?.trim()).filter(Boolean).join(" ");
+  return alumno ? { alumno, curso: textoCursoDelPedido(pc) } : null;
+}
+
+/** Id de la pre-compra que guarda un pack comprado en la tienda (`Order.preCompraPaymentRef`), o null. */
+export function idDePreCompra(ref: string | null | undefined): number | null {
+  const n = Number(String(ref ?? "").trim());
+  return Number.isInteger(n) && n > 0 ? n : null;
 }
 
 /** "7° Grado B" → "7B"; "Sala 3A" queda igual. Para que el nombre del alumno entre en la carpeta. */

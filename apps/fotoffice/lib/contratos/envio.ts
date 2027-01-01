@@ -217,8 +217,11 @@ export type ResultadoReenviar = { ok: true; firmanteId: string; contratoId: stri
  * Cambia el enlace de un firmante (el anterior deja de servir) y le da 30 días nuevos. Sólo para un firmante
  * que no firmó ni rechazó, de la versión vigente de un contrato ENVIADO o FIRMADO_PARCIAL. El correo lo
  * manda `enviarCorreoAlFirmante` (la acción lo llama con `after()`).
+ *
+ * `venceAntes` (opcional, lo usa el conector): el vencimiento que se vio al decidir. Si ya es otro, alguien lo
+ * reenvió en el medio y no se hace nada: así una misma confirmación repetida no manda dos correos.
  */
-export async function reenviarEnlace(ctx: CtxContratos, firmanteId: unknown, deps: DepsEnviar = {}): Promise<ResultadoReenviar> {
+export async function reenviarEnlace(ctx: CtxContratos, firmanteId: unknown, deps: DepsEnviar & { venceAntes?: Date } = {}): Promise<ResultadoReenviar> {
   if (!puedeGestionarContratos(ctx)) return no(M.sinPermiso);
   if (!idValido(firmanteId)) return no(M.datosInvalidos);
   const { workspaceId } = ctx;
@@ -251,6 +254,7 @@ export async function reenviarEnlace(ctx: CtxContratos, firmanteId: unknown, dep
       ) {
         throw new Corte(M.noSeReenvia);
       }
+      if (deps.venceAntes && firmante.tokenExpiresAt.getTime() !== deps.venceAntes.getTime()) throw new Corte(M.carrera);
       let vence = vencimientoDeEnlace(ahora);
       // El token depende del vencimiento: tiene que ser distinto del anterior.
       if (vence.getTime() <= firmante.tokenExpiresAt.getTime()) vence = new Date(firmante.tokenExpiresAt.getTime() + 1);

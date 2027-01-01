@@ -56,13 +56,22 @@ describe("catálogo de instructivos", () => {
 
   it("las guías de Digitalización se ven sólo con el módulo digitalizacion", () => {
     const slugs = INSTRUCTIVOS.filter((g) => g.seccion === "Digitalización").map((g) => g.slug);
-    expect(slugs).toEqual(["digitalizacion-grabar-cassette", "digitalizacion-entregar-videos", "digitalizacion-configuracion-y-problemas"]);
+    expect(slugs).toEqual(["digitalizacion-lavalle-paso-a-paso", "digitalizacion-grabar-cassette", "digitalizacion-entregar-videos", "digitalizacion-configuracion-y-problemas"]);
     for (const g of INSTRUCTIVOS.filter((x) => x.seccion === "Digitalización")) expect(g.moduleKey).toBe("digitalizacion");
     const sin = instructivosVisibles(INSTRUCTIVOS, { sales: "MANAGE", projects: "MANAGE" });
     expect(sin.some((g) => g.seccion === "Digitalización")).toBe(false);
     const con = instructivosVisibles(INSTRUCTIVOS, { sales: "MANAGE", projects: "MANAGE", digitalizacion: "VIEW" });
     const temas = agruparPorSeccion(con).map((g) => g.seccion);
     expect(temas.indexOf("Digitalización")).toBe(temas.indexOf("Trabajos y entregas") + 1);
+  });
+
+  it("la guía de Lavalle sólo se ve en DNX Estudio, ni siquiera un administrador de otro estudio", () => {
+    const slug = "digitalizacion-lavalle-paso-a-paso";
+    const ve = (administra: boolean, ws?: string) =>
+      instructivosVisibles(INSTRUCTIVOS, { digitalizacion: "MANAGE" }, administra, [], ws).some((g) => g.slug === slug);
+    expect(ve(false, "cmv5z6qxwwmmhf0q5gp8qja1j")).toBe(true);
+    expect(ve(true, "otro-estudio")).toBe(false);
+    expect(ve(true)).toBe(false);
   });
 
   it("la vendedora con Portfolios ve la guía de portfolios, en Ventas", () => {

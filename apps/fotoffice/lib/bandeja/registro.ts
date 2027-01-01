@@ -6,6 +6,8 @@ import { partirPorBytes } from "./instagram/partir";
 import { perfilInstagram, type PerfilInstagram } from "./instagram/perfil";
 import { alEco, alEntrante, atiendeElBot, MINUTOS_PENDIENTE_INCIERTO, type EstadoChat, type ParcheChat, type ResultadoRegla } from "./reglas";
 import { mismoTelefono, ultimos6 } from "./telefono";
+import { seguimientoEncendido } from "@/lib/agentes/seguimiento/encendido";
+import { aplicarPaseALaDuena } from "./ventas/pasar-a-la-duena";
 import { vistaPreviaDe } from "./vista-previa";
 import { mismoTextoSeguro, type EventoEco, type EventoEntrante, type EventoEstado, type EventoWa } from "./webhook";
 
@@ -162,15 +164,18 @@ async function registrarMensaje(
 
   // Dos intentos: el choque de único puede ser el mensaje (reintento simultáneo de Meta: ya está,
   // no se reaplica nada) o la creación simultánea del chat (la segunda vuelta ya lo encuentra).
+  let escrito: Escrito;
   for (let intento = 0; ; intento++) {
     try {
-      return await prisma.$transaction((tx) => escribir(tx, workspaceId, pausaBotHoras, ev, ahora, canal, perfil));
+      escrito = await prisma.$transaction((tx) => escribir(tx, workspaceId, pausaBotHoras, ev, ahora, canal, perfil));
+      break;
     } catch (e) {
       if (!esChoqueDeUnico(e)) throw e;
       if (await existe()) return "duplicado";
       if (intento >= 1) throw e;
     }
   }
+  return conPaseALaDuena(workspaceId, escrito);
 }
 
 /**
@@ -226,7 +231,32 @@ async function ecoPropioDeInstagram(workspaceId: string, ev: EventoEco, ahora: D
 type Escrito = {
   paraElBot: string | null; mensajeConMedio: string | null; paraTelegram: { chatId: string; mensajeId: string } | null;
   anuncio: { adId: string; titulo: string | null } | null;
+  paraPasar: { chatId: string; mensajeId: string; cuando: Date } | null;
 };
+
+/**
+ * Si el cliente contesta un seguimiento, su chat pasa a la dueña de la consulta (sin dueña: queda en
+ * Disponibles y lo contesta el bot). Va aparte y con el
+ * mensaje ya guardado: si falla, se registra el error y el mensaje queda como cualquier otro. Con el
+ * agente de Seguimiento apagado (sin responsable, Ruling 21) no se intenta: ni la transacción del pase.
+ */
+async function conPaseALaDuena(workspaceId: string, escrito: Escrito): Promise<Escrito> {
+  const p = escrito.paraPasar;
+  if (!p) return escrito;
+  let pase: Awaited<ReturnType<typeof aplicarPaseALaDuena>>;
+  try {
+    if (!(await seguimientoEncendido(workspaceId))) return escrito;
+    pase = await aplicarPaseALaDuena(workspaceId, p.chatId, p.mensajeId, p.cuando);
+    if (pase === null) return escrito;
+  } catch (error) {
+    console.error("[fotoffice][whatsapp] no se pudo pasar el chat a la dueña de la consulta", { workspaceId, chatId: p.chatId, ...detalleDeError(error) });
+    return escrito;
+  }
+  // Consulta sin dueña: el chat quedó en Disponibles con el bot atendiendo, que contesta este mensaje.
+  if (pase === "DISPONIBLE") return { ...escrito, paraElBot: p.chatId, paraTelegram: null };
+  // Ya es de una persona: el bot no contesta y el mensaje se le reenvía a ella.
+  return { ...escrito, paraElBot: null, paraTelegram: { chatId: p.chatId, mensajeId: p.mensajeId } };
+}
 
 async function escribir(
   tx: Db,
@@ -319,6 +349,11 @@ async function escribir(
     });
   }
   return {
+    // Sólo un chat de WhatsApp con ficha y sin asignado puede tener que pasar a la dueña de una consulta.
+    paraPasar:
+      entrante && canal === "WHATSAPP" && chat.asignadoUserId === null && (chat.clientId || parche.clientId)
+        ? { chatId: chat.id, mensajeId: creado.id, cuando }
+        : null,
     paraElBot: entrante && atiendeElBot({ ...estado, ...regla.parche }, ahora) ? chat.id : null,
     // WhatsApp trae el id del archivo en Meta; Instagram, su dirección.
     mensajeConMedio: entrante && (ev.media?.id || ev.media?.url) ? creado.id : null,

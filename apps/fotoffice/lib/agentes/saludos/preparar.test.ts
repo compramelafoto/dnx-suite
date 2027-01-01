@@ -242,3 +242,13 @@ describe("prepararSaludos", () => {
     expect(saludos().find((s) => s.proyectoId === "prF")?.texto).toBe("¡Feliz cumple, Orne!");
   });
 });
+
+describe("prepararSaludos: el plazo de la corrida", () => {
+  it("con menos de 60 s no redacta: el saludo queda para la corrida siguiente", async () => {
+    trabajo("prF", { name: "XV de Orne · Foto", eventDate: "2020-12-25" });
+    const T = 1_000_000;
+    expect(await prepararSaludos(WS, AHORA, { ...deps(), limite: T + 59_000, claude: { ahora: () => T } })).toEqual({ preparados: 0, fallidos: 0 });
+    expect(redactar).not.toHaveBeenCalled();
+    expect(saludos()).toHaveLength(0);
+  });
+});

@@ -15,6 +15,7 @@ import { cookies } from "next/headers";
 import { Prisma, Role } from "@/lib/prisma";
 import { prisma } from "@/lib/prisma";
 import { findAgencyAlbumGate } from "@/lib/agencies/queries";
+import { albumPermiteSubirFoto } from "@/lib/photo/subir-foto-en-vez-de-selfie";
 import { listActivePacksForPublicCatalog } from "@/lib/preventa-canjeable/pack-service";
 import { debeMostrarLosPacks } from "@/lib/compra-directa/empezar-por-los-packs";
 import { canOpenAlbumGallery, isAlbumPubliclyAccessible } from "@/lib/album-helpers";
@@ -783,6 +784,7 @@ export default async function AlbumPublicPage({
             }}
             galleryPricing={galleryPricing}
             invitarPorPromociones={esAlbumDeAgencia}
+            permitirSubirFoto={albumPermiteSubirFoto(album.id)}
             enablePrintedPhotos={(album as { enablePrintedPhotos?: boolean }).enablePrintedPhotos !== false}
             publicSlug={album.publicSlug ?? slug}
             hasPublicReadyVideos={hasPublicReadyVideos}

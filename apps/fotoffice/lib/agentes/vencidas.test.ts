@@ -105,6 +105,33 @@ describe("avisarVencidas", () => {
     ]);
   });
 
+  it("un reclamo de cuota vencido lleva los botones de Cobranzas según su paso", async () => {
+    sembrar();
+    responsable("COBRANZAS", CAMI);
+    B.agregar("client", { id: "cl1", workspaceId: WS, firstName: "Ana", lastName: "Pérez", businessName: null, phone: null });
+    for (const id of ["pe1", "pe2"]) {
+      B.agregar("fotofficePedido", { id, workspaceId: WS, number: `N${id}`, clientId: "cl1", status: "CONFIRMADO", items: [], totals: {}, totalArs: "0", createdAt: ar("2026-10-01T10:00:00") });
+      B.agregar("fotofficePedidoCuota", { id: `q-${id}`, workspaceId: WS, pedidoId: id, position: 1, dueDate: new Date("2026-12-10T00:00:00.000Z"), amountArs: "150000.00", suggestedMethod: null });
+    }
+    const cobranza = (id: string, pedidoId: string, paso: number) =>
+      B.agregar("fotofficeCobranza", {
+        id, workspaceId: WS, pedidoId, cuotaIds: [`q-${pedidoId}`], montoArs: "150000.00", vencimientoBase: new Date("2026-12-10T00:00:00.000Z"), paso,
+        texto: "", estado: "PENDIENTE", venceEn: ar("2026-12-26T10:00:00"), creadaEn: ar("2026-12-24T10:00:00"),
+      });
+    cobranza("cob00001", "pe1", 1);
+    cobranza("cob00003", "pe2", 3);
+
+    expect(await avisar()).toEqual({ avisadas: 2 });
+    const porRef = new Map(B.datos.fotofficeAgenteMensaje.map((m, i) => [m.refId, JSON.stringify(enviados[i]!.reply_markup)]));
+    expect(porRef.get("cob00001")).toContain("co:a:cob00001");
+    // Ana no tiene teléfono: el reclamo es para copiar, no para «Aprobar y enviar».
+    expect(porRef.get("cob00001")).toContain("Copiar el mensaje");
+    expect(porRef.get("cob00001")).not.toContain("Aprobar y enviar");
+    expect(porRef.get("cob00003")).toContain("co:d:cob00003");
+    expect(porRef.get("cob00003")).toContain("Ya llamé");
+    expect(B.datos.fotofficeAgenteMensaje.every((m) => m.agente === "COBRANZAS" && m.tipo === "VENCIDA")).toBe(true);
+  });
+
   it("lo que no venció no se avisa", async () => {
     sembrar();
     responsable("PERIODISTA", SABI);
@@ -210,5 +237,33 @@ describe("avisarVencidas", () => {
     B.agregar("dnxVendedorHilo", { id: "hilo0001", contactoId: "c1", grupo: "FOTOCLUB", token: "t", estado: "ESPERA_DANIEL", propuesta: { texto: "Hola" }, actualizadoEn: HILO_ESPERA });
     expect(await avisar()).toEqual({ avisadas: 1 });
     expect(await avisar()).toEqual({ avisadas: 0 });
+  });
+});
+
+describe("avisarVencidas: seguimiento de consultas", () => {
+  it("un seguimiento vencido le llega a Daniel con los botones de su dueña, según por dónde sale", async () => {
+    sembrar();
+    vi.stubEnv("PRESUPUESTO_TOKEN_SECRET", "clave-de-prueba");
+    vi.stubEnv("NEXT_PUBLIC_APP_URL", "https://app.fotoffice.test");
+    const creada = ar("2026-12-10T10:00:00");
+    B.agregar("client", { id: "c1", workspaceId: WS, firstName: "Laura", lastName: "Gómez", businessName: null, phone: null, email: null });
+    B.agregar("serviceSalesLead", { id: "l1", workspaceId: WS, name: "Lead 1", status: "QUOTED", createdAt: creada });
+    B.agregar("fotofficeConsulta", { id: "fc1", workspaceId: WS, leadId: "l1", clientId: "c1", categoryId: "cat1", createdAt: creada, vendedoraUserId: SABI });
+    B.agregar("fotofficePresupuesto", { id: "p1", workspaceId: WS, consultaLeadId: "l1", clientId: "c1", status: "ENVIADO", currentVersionId: "v1", acceptedVersionId: null, validUntil: null, createdAt: creada });
+    B.agregar("fotofficePresupuestoVersion", { id: "v1", workspaceId: WS, presupuestoId: "p1", number: 1, items: [], totals: {}, sentAt: ar("2026-12-15T10:00:00") });
+    B.agregar("fotofficeWorkspaceBranding", { workspaceId: WS, publicSlug: "dnx" });
+    B.agregar("fotofficeSeguimiento", {
+      id: "seg1", workspaceId: WS, consultaLeadId: "l1", presupuestoId: "p1", versionId: "v1", duenaUserId: SABI, paso: 1, texto: "",
+      dia: new Date("2026-12-24T00:00:00.000Z"), venceEn: ar("2026-12-26T10:00:00"), creadaEn: ar("2026-12-24T10:00:00"),
+    });
+    expect(await avisar()).toEqual({ avisadas: 1 });
+    expect(enviados[0]!.text).toBe("⏰ Se venció sin aprobar: Seguimiento a Laura Gómez (paso 1) (de Sabina, vencía el 26/12 a las 10:00).");
+    expect(enviados[0]!.reply_markup).toEqual({
+      inline_keyboard: [[
+        { text: "✅ Ya lo mandé yo", callback_data: "sc:a:seg1" },
+        { text: "❌ Descartar", callback_data: "sc:d:seg1" },
+      ]],
+    });
+    expect(await mensajeRegistrado("555", "101")).toEqual({ agente: "SEGUIMIENTO", refId: "seg1" });
   });
 });
