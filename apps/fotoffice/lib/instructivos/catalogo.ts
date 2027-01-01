@@ -54,6 +54,7 @@ import { guia as stockRecibirPedido } from "./guias/stock-recibir-pedido";
 import { guia as stockImportarFactura } from "./guias/stock-importar-factura";
 import { guia as stockImportarConChatgpt } from "./guias/stock-importar-con-chatgpt";
 import { guia as stockAvisosYCompras } from "./guias/stock-avisos-y-compras";
+import { guia as stockFaltaAlgoYConteo } from "./guias/stock-falta-algo-y-conteo";
 
 /** Todas las guías, en el orden en que aparecen dentro de cada sección del índice. */
 export const INSTRUCTIVOS: readonly Instructivo[] = [
@@ -95,6 +96,7 @@ export const INSTRUCTIVOS: readonly Instructivo[] = [
   stockImportarFactura,
   stockImportarConChatgpt,
   stockAvisosYCompras,
+  stockFaltaAlgoYConteo,
   // Clientes y pedidos
   clientesBuscarYAlta,
   clientesFicha,

@@ -91,6 +91,15 @@ describe("enviarResumenes", () => {
     expect(H.mandar).toHaveBeenCalledWith("TOKEN", "777", "Buen día Sabi: hoy tenés 1 para aprobar.\nhttps://fotoffice.test/mi-dia", null, {});
   });
 
+  it("la compra aprobada que Daniel sólo mira no le cuenta como «para aprobar»", async () => {
+    H.personas = [{ userId: 7, chatId: "777" }];
+    H.fichas.set(7, ficha(14 * 60, 19 * 60));
+    const d = dia("Daniel", 0, 1, 1);
+    H.cargar.mockResolvedValue({ ...d, paraAprobar: [...d.paraAprobar, { id: "pc1", compra: { estado: "APROBADA", soloMirar: true } }] });
+    expect(await enviarResumenes(WS, AHORA)).toEqual({ enviados: 1, fallidos: 0 });
+    expect(H.mandar).toHaveBeenCalledWith("TOKEN", "777", expect.stringContaining("1 para aprobar"), null, {});
+  });
+
   it("dos corridas juntas: la que no vio la reserva choca con la clave única y no manda", async () => {
     H.personas = [{ userId: 7, chatId: "777" }];
     H.fichas.set(7, ficha(14 * 60, 19 * 60));

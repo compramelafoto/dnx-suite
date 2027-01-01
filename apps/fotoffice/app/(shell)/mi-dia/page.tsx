@@ -1,7 +1,10 @@
 import { redirect } from "next/navigation";
+import { responsableDe } from "@/lib/agentes/responsables";
+import { mostrarFaltaAlgo } from "@/lib/agentes/stock/faltantes";
 import { requireActiveWorkspace } from "@/lib/workspace";
 import { resolveWorkspaceRole } from "@/lib/workspace-role";
 import { esDuenoOAdministrador } from "@/lib/mi-dia/acceso";
+import { agentesVigentesEn } from "@/lib/mi-dia/ajustes";
 import { cargarMiDia } from "@/lib/mi-dia/datos";
 import { hoyArgentina } from "@/lib/equipo/fechas";
 import { pesosPedido } from "@/lib/pedidos/pantalla";
@@ -28,6 +31,11 @@ export default async function MiDiaPage() {
   if (!datos.encendido) redirect("/dashboard");
 
   const respuestas = await respuestasParaAprobar(workspace.id, user.id, ahora);
+  // «Falta algo» sólo aparece si alguien se va a ocupar de lo anotado.
+  const faltaAlgo = mostrarFaltaAlgo({
+    vigentes: await agentesVigentesEn(workspace.id),
+    responsableUserId: (await responsableDe(workspace.id, "STOCK")).userId,
+  });
   const hoy = hoyArgentina(ahora);
   const mes = nombreDelMes.format(new Date(`${hoy}T12:00:00.000Z`));
   // La comisión viene sin redondear: se muestra como en «Mis ventas».
@@ -35,5 +43,5 @@ export default async function MiDiaPage() {
     ? `Mis ventas de ${mes}: ${datos.ventasMes.cantidad} · comisión ${pesosPedido(datos.ventasMes.comisionArs)}`
     : `Mis ventas de ${mes}: 0`;
 
-  return <MiDiaCliente datos={datos} hoy={hoy} ventas={ventas} respuestas={<RespuestasParaAprobar respuestas={respuestas} />} />;
+  return <MiDiaCliente datos={datos} hoy={hoy} ventas={ventas} faltaAlgo={faltaAlgo} respuestas={<RespuestasParaAprobar respuestas={respuestas} />} />;
 }

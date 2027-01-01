@@ -7,7 +7,7 @@ import { diaYMinuto, fechaLegible, horaLegible, medianocheArgentina, sumarDias }
 import { esDuenoOAdministrador } from "@/lib/mi-dia/acceso";
 import { cargarMiDia } from "@/lib/mi-dia/datos";
 import { resolverTarea } from "@/lib/mi-dia/tareas";
-import type { ItemMiDia } from "@/lib/mi-dia/vista";
+import { cuantasParaAprobar, type ItemMiDia } from "@/lib/mi-dia/vista";
 import { esTareaDeAprobacion } from "@/lib/tarjetas/reglas";
 import { PREFIJO_RECORDATORIO } from "@/lib/vigia/correr";
 import { ajeno, AVISO_AJENO, error, fechaYHora, hecho, limpio, ok, TOPE, type CtxConector, type Registrar } from "./comun";
@@ -60,7 +60,7 @@ export function registrarTareas(tool: Registrar, ctx: CtxConector): void {
       const items = filas.map((f): ItemMiDia => ({ tipo: "TAREA", id: f.id, titulo: f.title, detalle: null, vence: diaYMinuto(f.dueAt!).fecha, enlace: null, obligatoria: f.required, puedeNoAplica: !f.required }));
       [atrasadas, deHoy, semana] = [items.filter((i) => i.vence < hoy), items.filter((i) => i.vence === hoy), items.filter((i) => i.vence > hoy)];
     }
-    const aprobar = dias.flatMap((d) => d.paraAprobar).length;
+    const aprobar = cuantasParaAprobar(dias.flatMap((d) => d.paraAprobar));
     if (atrasadas.length + deHoy.length + semana.length + aprobar === 0) return ok(`${q.nombre ?? "No tenés"}${q.nombre ? " no tiene" : ""} nada pendiente hasta dentro de 7 días.`);
     const fila = (i: ItemMiDia) => `- ${fechaLegible(i.vence)} · ${ajeno(i.titulo)}${i.detalle ? ` · ${ajeno(i.detalle)}` : ""}${i.obligatoria ? " · obligatoria" : ""}${i.tipo === "TAREA" ? ` · tarea_id ${i.id}` : " · cuota para cobrar"}`;
     const grupo = (titulo: string, l: ItemMiDia[]) => (l.length === 0 ? [] : ["", `${titulo} (${l.length}${l.length > TOPE ? `, muestro ${TOPE}` : ""}):`, ...l.slice(0, TOPE).map(fila)]);

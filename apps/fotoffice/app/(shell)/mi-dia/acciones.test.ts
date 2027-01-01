@@ -194,7 +194,7 @@ describe("resolverDesdeMiDia", () => {
   it("resuelve a nombre de quien está en sesión, con el respaldo del espacio, y refresca", async () => {
     B.datos.fotofficeMiDiaAjustes[0]!.respaldoUserId = OTRA;
     expect(await resolverDesdeMiDia(pedido)).toEqual({ ok: true, texto: "Aprobada" });
-    expect(H.resolver).toHaveBeenCalledWith({ workspaceId: WS, userId: YO, respaldoUserId: OTRA }, pedido, expect.any(Date));
+    expect(H.resolver).toHaveBeenCalledWith({ workspaceId: WS, userId: YO, respaldoUserId: OTRA, esAdmin: false }, pedido, expect.any(Date));
     expect(H.revalidadas).toEqual(["/mi-dia"]);
   });
 

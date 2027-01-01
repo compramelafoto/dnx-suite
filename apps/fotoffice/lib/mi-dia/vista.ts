@@ -63,7 +63,7 @@ export type GruposMiDia = { atrasadas: ItemMiDia[]; hoy: ItemMiDia[]; semana: It
 /** Algo que un agente propuso y espera que la persona lo apruebe, lo corrija o lo descarte. */
 export type ItemAprobacion = {
   agente: Agente;
-  tipo: "NOTA" | "MODELO" | "RESPUESTA" | "SALUDO" | "COBRANZA" | "SEGUIMIENTO";
+  tipo: "NOTA" | "MODELO" | "RESPUESTA" | "SALUDO" | "COBRANZA" | "SEGUIMIENTO" | "COMPRA";
   id: string;
   titulo: string;
   detalle: string | null;
@@ -89,6 +89,45 @@ export type ItemAprobacion = {
   presupuestoVencido?: boolean;
   /** Sólo el paso 3 de Seguimiento: los motivos de pérdida activos del espacio. */
   motivos?: { id: string; nombre: string }[];
+  /** Sólo la propuesta de compra (Stock): lo que Sabi revisa y Daniel aprueba. */
+  compra?: CompraVista;
+};
+
+/** Un renglón de la propuesta de compra. La cantidad va siempre en unidades de stock. */
+export type RenglonCompraVista = {
+  id: string;
+  productId: string;
+  nombre: string;
+  cantidad: number;
+  /** Sólo un rótulo (paquete, kit). */
+  unidadCompra: string | null;
+  /** Cuántas unidades de stock trae cada unidad de compra (del insumo), o null. */
+  unidadesPorCompra: number | null;
+  porque: string;
+  /** AGENTE | SABI */
+  origen: string;
+  /** PEDIDO y RECIBIDO sólo en la compra ya aprobada. */
+  estado: "PROPUESTO" | "SACADO" | "PEDIDO" | "RECIBIDO";
+  costoArs: number | null;
+};
+
+/**
+ * La propuesta de compra en «Para aprobar». Con `PENDIENTE_SABI` la revisa Sabi (cantidades,
+ * sacar, agregar, «Mandar a Daniel»); con `PENDIENTE_DANIEL`, Daniel aprueba, corrige o descarta;
+ * con `APROBADA`, Sabi marca cada renglón «Pedido» o «No se pide» (sigue a la vista mientras quede
+ * alguno sin marcar).
+ */
+export type CompraVista = {
+  estado: "PENDIENTE_SABI" | "PENDIENTE_DANIEL" | "APROBADA";
+  /** Sólo la aprobada: quien la mira no marca los renglones (Daniel, con una responsable de Stock a cargo). */
+  soloMirar?: boolean;
+  urgente: boolean;
+  sinConteo: boolean;
+  resumen: string;
+  notaDaniel: string | null;
+  renglones: RenglonCompraVista[];
+  /** De los renglones PROPUESTO (en la aprobada, de todo lo que no se sacó). */
+  total: { pesos: number; sinCosto: number };
 };
 
 export type MiDia = {
@@ -120,6 +159,14 @@ export const DIAS_DE_GRACIA_CUOTA = 3;
 /** Si una cuota que vence `vence` ya está atrasada `hoy` (fechas "AAAA-MM-DD" argentinas). */
 export function cuotaAtrasada(vence: string, hoy: string): boolean {
   return sumarDias(vence, DIAS_DE_GRACIA_CUOTA) <= hoy;
+}
+
+/**
+ * Cuántas cosas esperan de verdad una respuesta de la persona. La compra aprobada que sólo mira
+ * (Daniel, con la responsable de Stock a cargo) se muestra pero no cuenta.
+ */
+export function cuantasParaAprobar(items: readonly Pick<ItemAprobacion, "compra">[]): number {
+  return items.filter((i) => !i.compra?.soloMirar).length;
 }
 
 /**

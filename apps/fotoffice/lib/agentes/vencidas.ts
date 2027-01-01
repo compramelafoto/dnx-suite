@@ -11,6 +11,8 @@ import { enHorarioDeAvisos } from "./horario";
 import { escaparHtml, tecladoDePropuesta } from "./periodista/mensaje";
 import { tecladoDeSaludo } from "./saludos/mensaje";
 import { tecladoDeSeguimiento } from "./seguimiento/mensaje";
+import { refCompra, tecladoDeCompra } from "./stock/mensaje";
+import { pasarVencidaADaniel } from "./stock/resolver";
 import { refHilo, refModelo, tecladoModelo, tecladoRespuesta } from "./vendedor/botones";
 
 /**
@@ -18,6 +20,8 @@ import { refHilo, refModelo, tecladoModelo, tecladoRespuesta } from "./vendedor/
  * la responsable (o la dueña de la consulta, en Seguimiento). Lo de un agente sin responsable no se avisa: ya le había llegado a él.
  * Para no mandar una ráfaga: sólo lo vencido en las últimas 24 horas (lo más viejo queda en su
  * «Mi día»), hasta 5 por corrida y nunca de noche. Lo corre el cron de «Mi día».
+ * La propuesta de compra (Stock) es distinta: lo vencido en manos de Sabi pasa a Daniel tal cual
+ * (`PENDIENTE_DANIEL`) y le llega la lista con «Aprobar» y «Descartar».
  */
 
 const VENTANA_MS = 24 * 3_600_000;
@@ -38,6 +42,8 @@ function deQuienEs(item: ItemAprobacion): { refId: string; teclado: TecladoTeleg
       return { refId: item.id, teclado: tecladoDeCobranza(item.id, item.paso ?? 1, { copiar: item.copiar !== undefined }) };
     case "SEGUIMIENTO":
       return { refId: item.id, teclado: tecladoDeSeguimiento(item.id, item.paso ?? 1, { vencido: item.presupuestoVencido ?? false, via: item.via ?? "TEXTO" }) };
+    case "COMPRA":
+      return { refId: refCompra(item.id), teclado: tecladoDeCompra(item.id) };
   }
 }
 
@@ -60,6 +66,12 @@ export async function avisarVencidas(workspaceId: string, ahora: Date, deps: { t
 
   for (const item of vencidas) {
     if (total.avisadas >= AVISOS_POR_CORRIDA) break;
+    // Stock: la compra que Sabi no revisó a tiempo pasa a Daniel (una sola vez: después ya no está en sus manos).
+    if (item.tipo === "COMPRA") {
+      const r = await pasarVencidaADaniel(workspaceId, item.id, ahora, deps);
+      if (r.avisada) total.avisadas++;
+      continue;
+    }
     const { refId, teclado } = deQuienEs(item);
     // Un aviso anterior a lo que hoy espera (un hilo que volvió a esperar) no cuenta.
     const yaAvisada = await prisma.fotofficeAgenteMensaje.findFirst({

@@ -87,6 +87,8 @@ const TABLAS = [
   "fotofficeWaConexion", "fotofficeWaChat", "fotofficeWaMensaje", "fotofficeWaRespuestaRapida", "fotofficeWaTelegramAviso", "fotofficeMetaAnuncio",
   // Stock (la seña de un pedido aparta unidades con `applyStockMovement`).
   "productVariant", "stockMovement",
+  // Agente de Stock y compras: lo que el equipo anota que falta, el conteo de los lunes y las compras.
+  "fotofficeFaltante", "fotofficeConteoStock", "fotofficeConteoStockRenglon", "fotofficePropuestaCompra", "fotofficePropuestaCompraRenglon",
   // Digitalización: entregas de videos y cargos extra (spec 2026-10-22, E6).
   "digitalizacionEntrega", "digitalizacionGrabacion", "digitalizacionCargo", "digitalizacionAjustes",
   // Comisión de plataforma (F1): el libro, la tasa por módulo y la marca de los cobros de digitalización.
@@ -148,11 +150,19 @@ const RELACIONES: Record<string, { columna: string; tabla: Tabla }> = {
   // El ítem de un pedido de impresión (otras tablas tienen una columna `order` numérica: ver `cumple`).
   order: { columna: "orderId", tabla: "fotofficePrintOrder" },
   coverage: { columna: "coverageId", tabla: "coverage" },
+  // El renglón de una propuesta de compra (en `dnxVendedorHilo`, `propuesta` es una columna Json).
+  propuesta: { columna: "propuestaId", tabla: "fotofficePropuestaCompra" },
   call: { columna: "callId", tabla: "coverageCall" },
   coverageProfile: { columna: "coverageProfileId", tabla: "coverageCollaboratorProfile" },
 };
 
 const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
+  fotofficeConteoStock: () => ({ estado: "PENDIENTE", hechoPorUserId: null, hechoEn: null, recordadoEn: null, pasadoADanielEn: null }),
+  fotofficeConteoStockRenglon: () => ({ contado: null, detalle: null, movimientoId: null, diferenciaGrande: false, deshecho: false }),
+  fotofficePropuestaCompra: () => ({ recordadaDanielEn: null }),
+  fotofficePropuestaCompraRenglon: () => ({
+    unidadCompra: null, proveedorId: null, porque: "", origen: "AGENTE", estado: "PROPUESTO", pedidoEn: null, recibidoEn: null, recordadoEn: null, avisoDanielEn: null,
+  }),
   dnxContacto: () => ({
     nichos: [], plataformas: [], ciudad: null, provincia: null, region: null, lat: null, lng: null, web: null,
     instagram: null, facebook: null, email: null, telefono: null, whatsapp: null, googlePlaceId: null,
@@ -284,6 +294,7 @@ const DEFECTOS: Partial<Record<Tabla, () => Fila>> = {
   fotofficeConsultaParticipante: () => ({ note: null, createdAt: new Date() }),
   fotofficeConsultaAjustes: () => ({ defaultOwnerUserId: null, notifyEmail: true, createTask: true, eventsPerDay: 1, updatedAt: new Date() }),
   product: () => ({ kind: "PRODUCTO", categoryId: null, isActive: true, costArs: null, createdAt: new Date(), updatedAt: new Date() }),
+  fotofficeFaltante: () => ({ productId: null, texto: null, comentario: null, creadoPorUserId: null, creadoEn: new Date() }),
   productCategory: () => ({ order: 0, isActive: true, createdAt: new Date(), updatedAt: new Date() }),
   fotofficeProductoCatalogo: () => ({
     inPriceList: false, incomeLabel: null, incomeCategoryId: null, isCombo: false, createdAt: new Date(), updatedAt: new Date(),
@@ -538,7 +549,7 @@ export function crearBaseEnMemoria() {
       if (k === "NOT") return (Array.isArray(cond) ? (cond as Where[]) : [cond as Where]).every((w) => !cumple(f, w));
       const rel = RELACIONES[k];
       // `order` sólo es relación en las filas con `orderId`; en las demás es la columna de orden.
-      if (rel && cond && typeof cond === "object" && (k !== "order" || rel.columna in f)) {
+      if (rel && cond && typeof cond === "object" && ((k !== "order" && k !== "propuesta") || rel.columna in f)) {
         const destino = datos[rel.tabla].find((x) => x.id === f[rel.columna]);
         return destino !== undefined && cumple(destino, cond as Where);
       }
@@ -618,6 +629,11 @@ export function crearBaseEnMemoria() {
     // «Mi día»: único parcial (workspaceId, origenKey) donde origenKey no es null, como en la migración.
     fotofficeTask: [{ columnas: ["workspaceId", "origenKey"], aplica: (f) => f.origenKey !== null && f.origenKey !== undefined }],
     fotofficeMiDiaAjustes: [{ columnas: ["workspaceId"] }],
+    // Agente de Stock y compras: un conteo por semana y un renglón por producto.
+    fotofficeConteoStock: [{ columnas: ["workspaceId", "semana"] }],
+    fotofficeConteoStockRenglon: [{ columnas: ["conteoId", "productId"] }],
+    fotofficePropuestaCompra: [{ columnas: ["workspaceId", "semana", "urgente"] }],
+    fotofficePropuestaCompraRenglon: [{ columnas: ["propuestaId", "productId"] }],
     fotofficeRolEquipo: [{ columnas: ["workspaceId", "rol"] }],
     coverageAssignment: [{ columnas: ["coverageId", "memberId"] }],
     fotofficeAgenteResponsable: [{ columnas: ["workspaceId", "agente"] }],
@@ -1021,6 +1037,11 @@ export function crearBaseEnMemoria() {
     }
     // `lockStockRows`: el `FOR UPDATE` de productos y talles acá no bloquea nada.
     if (texto.includes("FOR UPDATE") && /FROM "(Product|ProductVariant)"/.test(texto)) return [];
+    // El candado de la propuesta de compra (Stock): acá no bloquea, sólo devuelve la fila (id y espacio).
+    if (texto.includes("FOR UPDATE") && texto.includes('FROM "FotofficePropuestaCompra"')) {
+      const [id, ws] = valores;
+      return datos.fotofficePropuestaCompra.filter((p) => p.id === id && p.workspaceId === ws).map((p) => ({ id: p.id, estado: p.estado }));
+    }
     // El candado de la entrega de videos (acá no hay concurrencia: sólo lee).
     if (texto.includes("FOR UPDATE") && texto.includes('FROM "DigitalizacionEntrega"')) return [];
     if (texto.includes("numeracion-asignar")) return emularAsignacion(valores);

@@ -11,6 +11,7 @@ import { fichaActivaDe, fichaHorario } from "../equipo/repositorio";
 import { fechaParaBase } from "../pedidos/plan";
 import { cargarMiDia } from "./datos";
 import { leTocaResumen, textoResumen } from "./resumen";
+import { cuantasParaAprobar } from "./vista";
 
 /**
  * «Mi día» por Telegram, persona por persona. Usa el mismo bot que los agentes
@@ -116,7 +117,7 @@ export async function enviarResumenes(workspaceId: string, ahora: Date, deps: De
       const dia = await cargarMiDia({ workspaceId, userId: persona.userId, esAdmin: false }, ahora);
       if (!dia.encendido) continue;
       const atrasadas = dia.grupos.atrasadas.length;
-      const texto = textoResumen({ nombre: dia.nombre, aprobar: dia.paraAprobar.length, tareas: atrasadas + dia.grupos.hoy.length, atrasadas, enlace });
+      const texto = textoResumen({ nombre: dia.nombre, aprobar: cuantasParaAprobar(dia.paraAprobar), tareas: atrasadas + dia.grupos.hoy.length, atrasadas, enlace });
 
       let reserva: { id: string };
       try {

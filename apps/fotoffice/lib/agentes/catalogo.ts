@@ -4,7 +4,7 @@
  * botones de Telegram.
  */
 
-export const AGENTES = ["PERIODISTA", "VENDEDOR", "SALUDOS", "COBRANZAS", "SEGUIMIENTO"] as const;
+export const AGENTES = ["PERIODISTA", "VENDEDOR", "SALUDOS", "COBRANZAS", "SEGUIMIENTO", "STOCK"] as const;
 
 export type Agente = (typeof AGENTES)[number];
 
@@ -15,6 +15,7 @@ export const INFO_AGENTE: Record<Agente, { nombre: string; plazoHorasPorOmision:
   SALUDOS: { nombre: "Saludos (aniversarios y cumpleaños)", plazoHorasPorOmision: null, prefijoBoton: "sa" },
   COBRANZAS: { nombre: "Cobranzas (cuotas vencidas)", plazoHorasPorOmision: 48, prefijoBoton: "co" },
   SEGUIMIENTO: { nombre: "Seguimiento de consultas", plazoHorasPorOmision: 48, prefijoBoton: "sc" },
+  STOCK: { nombre: "Stock y compras", plazoHorasPorOmision: 48, prefijoBoton: "st" },
 };
 
 /** De qué agente es un botón, por lo que va antes de `:`; `null` si no es de ninguno. */

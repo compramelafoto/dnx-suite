@@ -25,7 +25,7 @@ vi.mock("@repo/db", () => ({
 // Quién puede tomar consultas (avisos de Seguimiento): nadie, los permisos tienen sus propias pruebas.
 vi.mock("@/lib/permissions/module-access", () => ({ hasModuleLevel: async () => false }));
 
-const { aprobacionesDe, contarAprobaciones } = await import("./aprobaciones");
+const { aprobacionesDe, aprobacionesVencidas, contarAprobaciones } = await import("./aprobaciones");
 const { estaVencida, venceLaAprobacion } = await import("./aprobaciones-puro");
 const { cargarMiDia } = await import("./datos");
 const { waIdDe } = await import("../bandeja/telefono");
@@ -523,5 +523,118 @@ describe("aprobacionesDe: seguimiento de consultas", () => {
     const suya = await cargarMiDia({ workspaceId: WS, userId: DUENA, esAdmin: false }, AHORA);
     expect(suya.avisosSeguimiento).toEqual(["Mandale presupuesto a Juan Paz (consulta del 18/12)"]);
     expect((await cargarMiDia({ workspaceId: WS, userId: OTRA_DUENA, esAdmin: false }, AHORA)).avisosSeguimiento).toEqual([]);
+  });
+});
+
+describe("aprobacionesDe: propuesta de compra (Stock)", () => {
+  function compra(estado: string, extra: Record<string, unknown> = {}) {
+    B.agregar("product", { id: "sobres", workspaceId: WS, name: "Sobres 19x24", costArs: "150.00", tracksStock: true, isActive: true });
+    B.agregar("product", { id: "ribbon", workspaceId: WS, name: "Ribbon", costArs: null, tracksStock: true, isActive: true });
+    B.agregar("fotofficePropuestaCompra", {
+      id: "pc1", workspaceId: WS, semana: dia("2026-12-21"), estado, urgente: false, resumen: "Faltan sobres.", notaDaniel: null, sinConteo: true,
+      venceEn: new Date(AHORA.getTime() + 30 * HORA), creadaEn: hace(2), ...extra,
+    });
+    B.agregar("fotofficePropuestaCompraRenglon", { id: "r1", propuestaId: "pc1", productId: "sobres", cantidad: 200, porque: "Se terminó." });
+    B.agregar("fotofficePropuestaCompraRenglon", { id: "r2", propuestaId: "pc1", productId: "ribbon", cantidad: 1, porque: "Lo agregó Sabi", origen: "SABI" });
+    B.agregar("product", { id: "kodak", workspaceId: WS, name: "Kodak", costArs: null, tracksStock: true, isActive: true });
+    B.agregar("fotofficePropuestaCompraRenglon", { id: "r3", propuestaId: "pc1", productId: "kodak", cantidad: 9, porque: "x", estado: "PEDIDO" });
+  }
+  const deAdmin = (userId: number, esAdmin: boolean) => aprobacionesDe({ workspaceId: WS, userId, respaldoUserId: DANIEL, esAdmin }, AHORA);
+
+  it("en manos de Sabi la ve la responsable de Stock con sus renglones, el total y las marcas; Daniel todavía no", async () => {
+    sembrar();
+    responsable("STOCK", SABI);
+    compra("PENDIENTE_SABI");
+    const [item] = await deAdmin(SABI, false);
+    expect(item).toMatchObject({ agente: "STOCK", tipo: "COMPRA", id: "pc1", titulo: "Propuesta de compra de la semana", detalle: "2 renglones", responsableNombre: "Sabina", vencida: false });
+    expect(item!.compra).toMatchObject({ estado: "PENDIENTE_SABI", sinConteo: true, urgente: false, resumen: "Faltan sobres.", total: { pesos: 30000, sinCosto: 1 } });
+    expect(item!.compra!.renglones.map((r) => [r.id, r.nombre, r.cantidad, r.estado, r.origen])).toEqual([
+      ["r2", "Ribbon", 1, "PROPUESTO", "SABI"],
+      ["r1", "Sobres 19x24", 200, "PROPUESTO", "AGENTE"],
+    ]);
+    expect(await deAdmin(DANIEL, true)).toEqual([]);
+    expect(await deAdmin(CAMI, false)).toEqual([]);
+  });
+
+  it("vencida en manos de Sabi la ve también Daniel, pero no un respaldo que no administra", async () => {
+    sembrar({ respaldoUserId: CAMI });
+    responsable("STOCK", SABI);
+    compra("PENDIENTE_SABI", { venceEn: hace(1) });
+    expect((await aprobacionesDe({ workspaceId: WS, userId: DANIEL, respaldoUserId: CAMI, esAdmin: true }, AHORA)).map((i) => i.id)).toEqual(["pc1"]);
+    expect(await aprobacionesDe({ workspaceId: WS, userId: CAMI, respaldoUserId: CAMI, esAdmin: false }, AHORA)).toEqual([]);
+  });
+
+  it("en manos de Daniel la ve sólo el dueño o un administrador, nunca Sabi", async () => {
+    sembrar();
+    responsable("STOCK", SABI);
+    compra("PENDIENTE_DANIEL", { notaDaniel: "menos sobres" });
+    const [item] = await deAdmin(DANIEL, true);
+    expect(item).toMatchObject({ tipo: "COMPRA", titulo: "Compra para aprobar", responsableNombre: null });
+    expect(item!.compra).toMatchObject({ estado: "PENDIENTE_DANIEL", notaDaniel: "menos sobres" });
+    expect(await deAdmin(SABI, false)).toEqual([]);
+    // Ni el respaldo que no administra.
+    expect(await deAdmin(DANIEL, false)).toEqual([]);
+  });
+
+  it("lo descartado y lo VENCIDO no aparecen", async () => {
+    sembrar();
+    responsable("STOCK", SABI);
+    compra("DESCARTADA");
+    expect(await deAdmin(SABI, false)).toEqual([]);
+    expect(await deAdmin(DANIEL, true)).toEqual([]);
+    B.datos.fotofficePropuestaCompra[0]!.estado = "VENCIDA";
+    expect(await deAdmin(SABI, false)).toEqual([]);
+    expect(await deAdmin(DANIEL, true)).toEqual([]);
+  });
+
+  it("cada renglón trae cómo se compra (del insumo, si el renglón no lo tiene)", async () => {
+    sembrar();
+    responsable("STOCK", SABI);
+    compra("PENDIENTE_SABI");
+    B.agregar("fotofficeInsumo", { workspaceId: WS, productId: "sobres", unidadCompra: "paquete", unidadesPorCompra: 100 });
+    const [item] = await deAdmin(SABI, false);
+    const sobres = item!.compra!.renglones.find((r) => r.id === "r1")!;
+    expect(sobres).toMatchObject({ unidadCompra: "paquete", unidadesPorCompra: 100 });
+    expect(item!.compra!.renglones.find((r) => r.id === "r2")).toMatchObject({ unidadCompra: null, unidadesPorCompra: null });
+  });
+
+  it("aprobada, Sabi la sigue viendo para marcar lo pedido (sin vencer); Daniel la ve sin botones", async () => {
+    sembrar({ respaldoUserId: CAMI });
+    responsable("STOCK", SABI);
+    // Aunque el plazo de la revisión ya pasó: la aprobada no vence.
+    compra("APROBADA", { venceEn: hace(5), notaDaniel: "vieja" });
+    const [item] = await deAdmin(SABI, false);
+    expect(item).toMatchObject({ tipo: "COMPRA", titulo: "Compra aprobada: hacer el pedido", detalle: "2 para pedir", vencida: false, responsableNombre: "Sabina" });
+    expect(item!.compra).toMatchObject({ estado: "APROBADA", soloMirar: false, total: { pesos: 30000, sinCosto: 2 } });
+    expect(item!.compra!.renglones.map((r) => [r.id, r.estado])).toEqual([
+      ["r3", "PEDIDO"],
+      ["r2", "PROPUESTO"],
+      ["r1", "PROPUESTO"],
+    ]);
+    const [deDaniel] = await aprobacionesDe({ workspaceId: WS, userId: DANIEL, respaldoUserId: CAMI, esAdmin: true }, AHORA);
+    expect(deDaniel!.compra).toMatchObject({ estado: "APROBADA", soloMirar: true });
+    // La ve, pero no le cuenta como «para aprobar» (ni en el número ni en el resumen de Telegram).
+    expect(await contarAprobaciones({ workspaceId: WS, userId: DANIEL, respaldoUserId: CAMI, esAdmin: true }, AHORA)).toBe(0);
+    expect(await contarAprobaciones({ workspaceId: WS, userId: SABI, respaldoUserId: CAMI, esAdmin: false }, AHORA)).toBe(1);
+    expect(await aprobacionesDe({ workspaceId: WS, userId: CAMI, respaldoUserId: CAMI, esAdmin: false }, AHORA)).toEqual([]);
+    // No pasa como vencida a Daniel.
+    expect(await aprobacionesVencidas(WS, AHORA)).toEqual([]);
+  });
+
+  it("sin responsable de Stock, Daniel la puede marcar", async () => {
+    sembrar();
+    compra("APROBADA");
+    const [item] = await deAdmin(DANIEL, true);
+    expect(item!.compra).toMatchObject({ estado: "APROBADA", soloMirar: false });
+  });
+
+  it("aprobada con todo PEDIDO, RECIBIDO o SACADO ya no aparece", async () => {
+    sembrar();
+    responsable("STOCK", SABI);
+    compra("APROBADA");
+    B.datos.fotofficePropuestaCompraRenglon.find((r) => r.id === "r1")!.estado = "RECIBIDO";
+    B.datos.fotofficePropuestaCompraRenglon.find((r) => r.id === "r2")!.estado = "SACADO";
+    expect(await deAdmin(SABI, false)).toEqual([]);
+    expect(await deAdmin(DANIEL, true)).toEqual([]);
   });
 });

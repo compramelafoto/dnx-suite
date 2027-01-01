@@ -1,12 +1,18 @@
 import { NextResponse } from "next/server";
 import { prisma } from "@repo/db";
+import { responsableVigente } from "@/lib/agentes/canal";
 import { espacioDeLosAgentes } from "@/lib/agentes/espacio";
 import { prepararCobranzas } from "@/lib/agentes/cobranzas/preparar";
 import { prepararSaludos } from "@/lib/agentes/saludos/preparar";
 import { prepararSeguimientos } from "@/lib/agentes/seguimiento/preparar";
 import { mandarResumenSemanal } from "@/lib/agentes/seguimiento/resumen";
+import { prepararPropuestaCompra } from "@/lib/agentes/stock/compra-servidor";
+import { crearConteoSemanal, recordarConteos } from "@/lib/agentes/stock/conteo-servidor";
+import { seguirPedidos } from "@/lib/agentes/stock/recepcion";
+import { seguirComprasDeDaniel } from "@/lib/agentes/stock/resolver";
 import { avisarVencidas } from "@/lib/agentes/vencidas";
 import { appUrl } from "@/lib/app-url";
+import { agentesVigentesEn } from "@/lib/mi-dia/ajustes";
 import { estaEncendido } from "@/lib/mi-dia/encendido";
 import { sincronizarTareas } from "@/lib/mi-dia/sincronizar";
 import { enviarResumenes } from "@/lib/mi-dia/telegram";
@@ -31,7 +37,8 @@ function autorizado(request: Request): boolean {
  * «Mi día» cada 15 minutos (spec 2026-12-22, etapa 1). En cada espacio con «Mi día» encendido,
  * primero crea y reubica las tareas (`sincronizarTareas`), manda el correo para agendar la sesión a los
  * clientes que todavía no la eligieron, prepara los saludos de aniversario y de XV (agente de Saludos, sólo
- * con los agentes encendidos) y los reclamos de cuotas vencidas (agente de Cobranzas, sólo con responsable), arma los seguimientos de consultas de cada dueña (agente de Seguimiento) y los lunes le manda a Daniel el resumen de la semana (sólo en el espacio de los agentes), le avisa a Daniel lo que se venció sin aprobar y después manda por Telegram el resumen a quien empezó su horario. Un espacio
+ * con los agentes encendidos) y los reclamos de cuotas vencidas (agente de Cobranzas, sólo con responsable), arma el
+ * conteo de stock de los lunes y lo recuerda o lo pasa a Daniel si no se hizo, y la propuesta de compra (agente de Stock, sólo con responsable), arma los seguimientos de consultas de cada dueña (agente de Seguimiento) y los lunes le manda a Daniel el resumen de la semana (sólo en el espacio de los agentes), le avisa a Daniel lo que se venció sin aprobar y después manda por Telegram el resumen a quien empezó su horario. Un espacio
  * que falla no frena a los demás. Devuelve sólo contadores.
  */
 export async function POST(request: Request) {
@@ -41,7 +48,7 @@ export async function POST(request: Request) {
   const ahora = new Date();
   // Plazo común de la corrida: los agentes que redactan con Claude dejan de hacerlo cuando queda poco.
   const limite = ahora.getTime() + maxDuration * 1000;
-  const reporte = { espacios: 0, creadas: 0, movidas: 0, enviados: 0, fallidos: 0, enlaces: 0, saludos: 0, cobranzas: 0, seguimientos: 0, vencidas: 0, tarjetas: 0, resumenes: 0, errores: 0 };
+  const reporte = { espacios: 0, creadas: 0, movidas: 0, enviados: 0, fallidos: 0, enlaces: 0, saludos: 0, cobranzas: 0, conteos: 0, compras: 0, seguimientos: 0, vencidas: 0, tarjetas: 0, resumenes: 0, errores: 0 };
   // Sin dirección `enviarResumenes` no manda nada: se avisa una vez por corrida, no en silencio.
   const aviso = appUrl() ? null : AVISO_SIN_DIRECCION;
   if (aviso) console.error(`[fotoffice][mi-dia] ${aviso}`);
@@ -99,6 +106,49 @@ export async function POST(request: Request) {
     } catch (error) {
       reporte.errores++;
       console.error("[fotoffice][mi-dia] fallaron los reclamos de cuotas de un espacio", { detalle: sanitizeError(error) });
+    }
+    // El conteo de stock de los lunes y, si no se hizo, el recordatorio y el pase a Daniel (`lib/agentes/stock/conteo-servidor.ts`).
+    let stockVigente = false;
+    try {
+      stockVigente = (await agentesVigentesEn(espacio.workspaceId)) && (await responsableVigente(espacio.workspaceId, "STOCK")) !== null;
+    } catch (error) {
+      reporte.errores++;
+      console.error("[fotoffice][mi-dia] no se pudo saber si el agente de Stock está vigente", { detalle: sanitizeError(error) });
+    }
+    if (stockVigente) {
+      try {
+        if ((await crearConteoSemanal(espacio.workspaceId, ahora)).creado) reporte.conteos++;
+      } catch (error) {
+        reporte.errores++;
+        console.error("[fotoffice][mi-dia] falló el conteo de stock de un espacio", { detalle: sanitizeError(error) });
+      }
+      try {
+        await recordarConteos(espacio.workspaceId, ahora);
+      } catch (error) {
+        reporte.errores++;
+        console.error("[fotoffice][mi-dia] falló el recordatorio del conteo de stock de un espacio", { detalle: sanitizeError(error) });
+      }
+      // La propuesta de compra: la semanal (lunes con el conteo hecho, o martes desde las 12:00) y la urgente (`lib/agentes/stock/compra-servidor.ts`).
+      try {
+        if ((await prepararPropuestaCompra(espacio.workspaceId, ahora, { limite })).creada) reporte.compras++;
+      } catch (error) {
+        reporte.errores++;
+        console.error("[fotoffice][mi-dia] falló la propuesta de compra de un espacio", { detalle: sanitizeError(error) });
+      }
+      // La compra que vence en manos de Daniel: un recordatorio y, si vuelve a vencer, VENCIDA (`lib/agentes/stock/resolver.ts`).
+      try {
+        await seguirComprasDeDaniel(espacio.workspaceId, ahora);
+      } catch (error) {
+        reporte.errores++;
+        console.error("[fotoffice][mi-dia] falló el seguimiento de las compras en manos de Daniel", { detalle: sanitizeError(error) });
+      }
+      // Lo pedido que no llega: la tarea «Preguntar si llegó» para Sabi y, después, el aviso a Daniel (`lib/agentes/stock/recepcion.ts`).
+      try {
+        await seguirPedidos(espacio.workspaceId, ahora);
+      } catch (error) {
+        reporte.errores++;
+        console.error("[fotoffice][mi-dia] falló el seguimiento de lo pedido de un espacio", { detalle: sanitizeError(error) });
+      }
     }
     // Los seguimientos de consultas sin respuesta (`lib/agentes/seguimiento/preparar.ts`): nada sale sin aprobación.
     try {

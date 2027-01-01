@@ -63,10 +63,26 @@ describe("leerUpdate", () => {
 
   it("una respuesta vacía, un comando o sin id del mensaje respondido se ignora; el texto largo se corta", () => {
     expect(leerUpdate({ message: { chat: { id: 1, type: "private" }, text: "  ", reply_to_message: { message_id: 3 } } })).toEqual({ tipo: "OTRO" });
-    expect(leerUpdate({ message: { chat: { id: 1, type: "private" }, text: "/ayuda", reply_to_message: { message_id: 3 } } })).toEqual({ tipo: "OTRO" });
+    // Un comando que cita un mensaje es un comando, no una corrección.
+    expect(leerUpdate({ message: { chat: { id: 1, type: "private" }, text: "/ayuda", reply_to_message: { message_id: 3 } } })).toMatchObject({ tipo: "COMANDO", comando: "ayuda" });
     expect(leerUpdate({ message: { chat: { id: 1, type: "private" }, text: "hola", reply_to_message: {} } })).toEqual({ tipo: "OTRO" });
     const largo = leerUpdate({ message: { chat: { id: 1, type: "private" }, text: "a".repeat(5000), reply_to_message: { message_id: 3 } } });
     expect(largo.tipo === "RESPUESTA" && largo.texto.length).toBe(2000);
+  });
+
+  it("/falta sobres es un COMANDO con su argumento", () => {
+    const u = leerUpdate({ message: { message_id: 12, chat: { id: 900, type: "private" }, from: { id: 900 }, text: "  /falta   sobres  19x24 " } });
+    expect(u).toEqual({ tipo: "COMANDO", comando: "falta", argumento: "sobres 19x24", chatId: "900", deId: "900", messageId: "12" });
+    expect(leerUpdate({ message: { chat: { id: -100, type: "group" }, text: "/Falta@dnx_agentes_bot sobres" } })).toMatchObject({ tipo: "COMANDO", comando: "falta", argumento: "sobres" });
+    expect(leerUpdate({ message: { chat: { id: 1, type: "private" }, text: "/falta" } })).toMatchObject({ tipo: "COMANDO", comando: "falta", argumento: "" });
+    const largo = leerUpdate({ message: { chat: { id: 1, type: "private" }, text: `/falta ${"a".repeat(500)}` } });
+    expect(largo.tipo === "COMANDO" && largo.argumento.length).toBe(200);
+  });
+
+  it("/start sigue siendo START aunque traiga otra cosa; un «/» suelto no es comando", () => {
+    expect(leerUpdate({ message: { chat: { id: 1, type: "private" }, text: "/start abc" } })).toMatchObject({ tipo: "START", codigo: "abc" });
+    expect(leerUpdate({ message: { chat: { id: 1, type: "private" }, text: "/ hola" } })).toEqual({ tipo: "OTRO" });
+    expect(leerUpdate({ message: { chat: { id: 1, type: "private" }, text: "/1234" } })).toEqual({ tipo: "OTRO" });
   });
 
   it("/start respondiendo a un mensaje sigue siendo START", () => {
@@ -114,7 +130,10 @@ describe("leerUpdate para la Bandeja", () => {
     const largo = leerUpdate(cita({ text: "a".repeat(5000) }), { bandeja: true });
     expect(largo.tipo === "RESPUESTA" && largo.texto.length).toBe(4096);
     expect(leerUpdate(cita({ text: "/hola" }), { bandeja: true })).toMatchObject({ tipo: "RESPUESTA", texto: "/hola" });
-    expect(leerUpdate(cita({ text: "/hola" }))).toEqual({ tipo: "OTRO" });
+    expect(leerUpdate(cita({ text: "/hola" }))).toMatchObject({ tipo: "COMANDO", comando: "hola" });
+  });
+  it("un comando sin citar es COMANDO también para la Bandeja (y su webhook lo ignora)", () => {
+    expect(leerUpdate({ message: { chat: { id: 1, type: "private" }, text: "/falta sobres" } }, { bandeja: true })).toMatchObject({ tipo: "COMANDO", comando: "falta" });
   });
   it("una foto o un audio citando: RESPUESTA_NO_TEXTO (sólo con la opción)", () => {
     expect(leerUpdate(cita({ photo: [{ file_id: "x" }] }), { bandeja: true })).toEqual({ tipo: "RESPUESTA_NO_TEXTO", chatId: "1", deId: "1", respondeA: "3" });

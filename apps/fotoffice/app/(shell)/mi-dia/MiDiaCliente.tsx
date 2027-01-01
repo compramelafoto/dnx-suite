@@ -5,12 +5,14 @@ import { useRouter } from "next/navigation";
 import { useState, useTransition, type ReactNode } from "react";
 import { INFO_AGENTE } from "@/lib/agentes/catalogo";
 import { AVISO_SIN_TELEFONO } from "@/lib/agentes/cobranzas/mensaje";
-import { resumenDeFicha, type ItemAprobacion, type ItemMiDia, type MiDia } from "@/lib/mi-dia/vista";
+import { cuantasParaAprobar, resumenDeFicha, type ItemAprobacion, type ItemMiDia, type MiDia } from "@/lib/mi-dia/vista";
 import { conectarTelegram, noAplicaDesdeMiDia, resolverDesdeMiDia, tildarDesdeMiDia } from "./acciones";
+import { FaltaAlgo } from "./FaltaAlgo";
 import { FichaLateral } from "./FichaLateral";
+import { TarjetaCompra } from "./TarjetaCompra";
 
 // Componente de cliente: sólo importa tipos de `lib/mi-dia/vista` (puro), el catálogo de agentes
-// y los textos de Cobranzas (puros) y las acciones de servidor. Nada de `datos.ts` ni de la base: todo llega por props desde la página.
+// y los textos de Cobranzas (puros), la tarjeta de la compra y las acciones de servidor. Nada de `datos.ts` ni de la base: todo llega por props desde la página.
 
 const MENSAJE_FALLA = "No se pudo guardar el cambio. Probá de nuevo.";
 
@@ -56,7 +58,19 @@ function textoVence(item: ItemAprobacion): string {
  * que viene esta semana y las ventas del mes. Lo tildado desaparece enseguida; la página se
  * vuelve a pedir para traer los contadores al día.
  */
-export function MiDiaCliente({ datos, hoy, ventas, respuestas }: { datos: MiDia; hoy: string; ventas: string; respuestas?: ReactNode }) {
+export function MiDiaCliente({
+  datos,
+  hoy,
+  ventas,
+  respuestas,
+  faltaAlgo = false,
+}: {
+  datos: MiDia;
+  hoy: string;
+  ventas: string;
+  respuestas?: ReactNode;
+  faltaAlgo?: boolean;
+}) {
   const router = useRouter();
   const [pendiente, iniciar] = useTransition();
   const [ocultas, setOcultas] = useState<ReadonlySet<string>>(() => new Set());
@@ -118,25 +132,28 @@ export function MiDiaCliente({ datos, hoy, ventas, respuestas }: { datos: MiDia;
           <p className="text-sm text-[var(--fo-muted)]">{diaLargo(hoy)}</p>
           <h1 className="text-2xl font-semibold tracking-tight text-[var(--fo-text)]">Buen día, {datos.nombre}</h1>
         </div>
-        <div className="min-w-[16rem] space-y-1.5">
-          <div className="flex justify-between text-sm">
-            <span className="font-medium text-[var(--fo-text)]">
-              Hecho hoy: {datos.hechasHoy} de {datos.totalHoy}
-            </span>
-            {datos.totalHoy > 0 ? <span className="text-[var(--fo-muted)]">{porcentaje} %</span> : null}
-          </div>
-          {datos.totalHoy > 0 ? (
-            <div
-              className="h-2.5 rounded-full bg-[var(--fo-border)]"
-              role="progressbar"
-              aria-label="Hecho hoy"
-              aria-valuemin={0}
-              aria-valuemax={datos.totalHoy}
-              aria-valuenow={datos.hechasHoy}
-            >
-              <div className="h-2.5 rounded-full bg-[var(--fo-accent)]" style={{ width: `${porcentaje}%` }} />
+        <div className="flex flex-wrap items-end gap-4">
+          {faltaAlgo ? <FaltaAlgo /> : null}
+          <div className="min-w-[16rem] space-y-1.5">
+            <div className="flex justify-between text-sm">
+              <span className="font-medium text-[var(--fo-text)]">
+                Hecho hoy: {datos.hechasHoy} de {datos.totalHoy}
+              </span>
+              {datos.totalHoy > 0 ? <span className="text-[var(--fo-muted)]">{porcentaje} %</span> : null}
             </div>
-          ) : null}
+            {datos.totalHoy > 0 ? (
+              <div
+                className="h-2.5 rounded-full bg-[var(--fo-border)]"
+                role="progressbar"
+                aria-label="Hecho hoy"
+                aria-valuemin={0}
+                aria-valuemax={datos.totalHoy}
+                aria-valuenow={datos.hechasHoy}
+              >
+                <div className="h-2.5 rounded-full bg-[var(--fo-accent)]" style={{ width: `${porcentaje}%` }} />
+              </div>
+            ) : null}
+          </div>
         </div>
       </header>
 
@@ -204,12 +221,16 @@ export function MiDiaCliente({ datos, hoy, ventas, respuestas }: { datos: MiDia;
           {paraAprobar.length > 0 ? (
             <section aria-labelledby="mi-dia-aprobar" className="overflow-hidden rounded-[var(--fo-radius)] border border-[var(--fo-border)] bg-[var(--fo-surface)]">
               <h2 id="mi-dia-aprobar" className="px-4 py-3 text-base font-semibold text-[var(--fo-text)]">
-                Para aprobar · {paraAprobar.length}
+                Para aprobar · {cuantasParaAprobar(paraAprobar)}
               </h2>
               <ul>
-                {paraAprobar.map((i) => (
-                  <Aprobacion key={`${i.tipo}-${i.id}`} item={i} onAviso={setAviso} />
-                ))}
+                {paraAprobar.map((i) =>
+                  i.tipo === "COMPRA" && i.compra ? (
+                    <TarjetaCompra key={`${i.tipo}-${i.id}`} item={i} vence={textoVence(i)} onAviso={setAviso} />
+                  ) : (
+                    <Aprobacion key={`${i.tipo}-${i.id}`} item={i} onAviso={setAviso} />
+                  ),
+                )}
               </ul>
             </section>
           ) : null}

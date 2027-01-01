@@ -6,10 +6,11 @@ import { createHash, randomBytes, timingSafeEqual } from "node:crypto";
  * - El secreto: lo elegimos nosotros al registrar el webhook (`secret_token` de setWebhook) y
  *   Telegram lo manda en cada aviso en `X-Telegram-Bot-Api-Secret-Token`. Se guarda sólo su SHA-256
  *   y se compara en tiempo constante.
- * - Interesan tres cosas: `/start <código>` en un chat privado (vincular el chat de Daniel), el
- *   toque de un botón (`callback_query`) y un texto que RESPONDE a un mensaje del bot
- *   (`reply_to_message`, lo usa el canal de agentes para las correcciones). Todo lo demás se
- *   confirma con 200 y se ignora. El webhook de presupuestos sólo atiende START y BOTON.
+ * - Interesan cuatro cosas: `/start <código>` en un chat privado (vincular el chat de Daniel), el
+ *   toque de un botón (`callback_query`), un texto que RESPONDE a un mensaje del bot
+ *   (`reply_to_message`, lo usa el canal de agentes para las correcciones) y otro comando
+ *   (`/falta sobres`, lo usa el canal de agentes). Todo lo demás se confirma con 200 y se ignora.
+ *   El webhook de presupuestos no atiende los comandos.
  */
 
 export const ENCABEZADO_SECRETO = "x-telegram-bot-api-secret-token";
@@ -43,9 +44,14 @@ export type UpdateTelegram =
   /** `nombre`: el de Telegram de quien tocó el botón, si lo tiene (sólo viene cuando hay nombre). */
   | { tipo: "BOTON"; callbackId: string; chatId: string | null; deId: string; messageId: string | null; data: string; nombre?: string }
   | { tipo: "RESPUESTA"; chatId: string; chatPrivado: boolean; deId: string | null; messageId: string | null; respondeA: string; texto: string }
+  /** Un comando que no es `/start`: `comando` en minúsculas y sin «/» ni «@bot»; `argumento`, lo que sigue (puede ser ""). */
+  | { tipo: "COMANDO"; comando: string; argumento: string; chatId: string; deId: string | null; messageId: string | null }
   /** Sólo con `{ bandeja: true }`: citó un mensaje del bot con algo que no es texto (foto, audio, sticker). */
   | { tipo: "RESPUESTA_NO_TEXTO"; chatId: string; deId: string | null; respondeA: string }
   | { tipo: "OTRO" };
+
+/** Tope del argumento de un comando (lo que sigue a `/falta`). */
+export const MAX_ARGUMENTO_COMANDO = 200;
 
 /** Tope del texto de una respuesta para la Bandeja: lo que admite WhatsApp. */
 export const MAX_TEXTO_RESPUESTA_BANDEJA = 4096;
@@ -92,6 +98,18 @@ export function leerUpdate(payload: unknown, opciones: { bandeja?: boolean } = {
     // Texto que responde a otro mensaje (no un comando): una corrección para el canal de agentes.
     const respondeA = id(objeto(m.reply_to_message)?.message_id);
     if (opciones.bandeja && respondeA && typeof m.text !== "string") return { tipo: "RESPUESTA_NO_TEXTO", chatId, deId: id(de?.id), respondeA };
+    // Un comando (`/falta sobres`). En la Bandeja, lo que cita un mensaje va al cliente tal cual.
+    const comando = /^\/([A-Za-z][A-Za-z0-9_]{0,31})(?:@\w+)?(?:\s+([\s\S]*))?$/.exec(texto);
+    if (comando && !(opciones.bandeja && respondeA)) {
+      return {
+        tipo: "COMANDO",
+        comando: comando[1]!.toLowerCase(),
+        argumento: (comando[2] ?? "").replace(/\s+/g, " ").trim().slice(0, MAX_ARGUMENTO_COMANDO),
+        chatId,
+        deId: id(de?.id),
+        messageId: id(m.message_id),
+      };
+    }
     if (!respondeA || !texto || (texto.startsWith("/") && !opciones.bandeja)) return { tipo: "OTRO" };
     return {
       tipo: "RESPUESTA",

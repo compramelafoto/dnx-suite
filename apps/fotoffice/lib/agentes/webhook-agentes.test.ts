@@ -568,6 +568,277 @@ describe("procesarUpdateAgentes", () => {
       expect(resolver).toHaveBeenLastCalledWith("cob1", "CORREGIR", { userId: CAMI, pedido: "más corto" }, { chat: { token: TOKEN, chatId: "901" } });
     });
 
+    describe("Stock: /falta y sus botones", () => {
+      const comando = (chat: string, texto: string) => {
+        const [c, ...resto] = texto.slice(1).split(" ");
+        return { tipo: "COMANDO" as const, comando: c!, argumento: resto.join(" "), chatId: chat, deId: chat, messageId: "12" };
+      };
+      const faltantes = () => B.datos.fotofficeFaltante as Record<string, unknown>[];
+      const enviados = (api: ReturnType<typeof botApi>) => api.llamadas.filter((l) => l.metodo === "sendMessage");
+      const datosDe = (cuerpo: Record<string, unknown>) =>
+        ((cuerpo.reply_markup as { inline_keyboard: { callback_data: string }[][] } | undefined)?.inline_keyboard ?? []).flat().map((b) => b.callback_data);
+
+      /** El equipo, con Sabi a cargo de Stock (sin responsable, `/falta` no anota). */
+      function equipoConStock(o: Parameters<typeof equipo>[0] = {}) {
+        equipo(o);
+        B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "STOCK", userId: SABI, plazoHoras: null });
+      }
+
+      function productos() {
+        B.agregar("product", { id: "sobre19", workspaceId: WS, name: "Sobre 19x24", kind: "INSUMO" });
+        B.agregar("product", { id: "sobre13", workspaceId: WS, name: "Sobre 13x18", kind: "INSUMO" });
+        B.agregar("product", { id: "ribbon", workspaceId: WS, name: "Ribbon Kodak 6x8" });
+      }
+
+      it("Sabi anota «sobre»: queda con el texto, y le ofrece los dos sobres, «Ninguno» y los motivos", async () => {
+        equipoConStock();
+        productos();
+        const { api, d } = deps();
+        await procesarUpdateAgentes(canal, comando("900", "/falta sobre"), d);
+        expect(faltantes()).toEqual([expect.objectContaining({ workspaceId: WS, productId: null, texto: "sobre", motivo: "POCO", origen: "TELEGRAM", creadoPorUserId: SABI })]);
+        const id = faltantes()[0]!.id as string;
+        expect(enviados(api)).toHaveLength(1);
+        const cuerpo = enviados(api)[0]!.cuerpo;
+        expect(cuerpo.chat_id).toBe("900");
+        expect(String(cuerpo.text)).toContain("Anotado: sobre · Queda poco");
+        expect(datosDe(cuerpo)).toEqual([`st:fp:${id}:sobre13`, `st:fp:${id}:sobre19`, `st:fn:${id}`, `st:fm:${id}:P`, `st:fm:${id}:A`, `st:fm:${id}:C`]);
+      });
+
+      it("con un solo parecido queda unido al producto; sin texto, pide qué falta", async () => {
+        equipoConStock();
+        productos();
+        const { api, d } = deps();
+        await procesarUpdateAgentes(canal, comando("901", "/falta ribbón kodak"), d);
+        expect(faltantes()).toEqual([expect.objectContaining({ productId: "ribbon", texto: null, creadoPorUserId: CAMI })]);
+        expect(String(enviados(api)[0]!.cuerpo.text)).toContain("Anotado: Ribbon Kodak 6x8 · Queda poco");
+        await procesarUpdateAgentes(canal, comando("901", "/falta"), d);
+        expect(enviados(api)[1]!.cuerpo).toMatchObject({ chat_id: "901", text: "Escribí qué falta, por ejemplo: /falta sobres 19x24" });
+        expect(faltantes()).toHaveLength(1);
+      });
+
+      it("algo que no se vende queda con el texto; un texto inválido se explica", async () => {
+        equipoConStock();
+        productos();
+        const { api, d } = deps();
+        await procesarUpdateAgentes(canal, comando("900", "/falta cuadro VGO 30x40"), d);
+        expect(faltantes()).toEqual([expect.objectContaining({ productId: null, texto: "cuadro VGO 30x40" })]);
+        expect(String(enviados(api)[0]!.cuerpo.text)).toContain("no está cargado como producto");
+        await procesarUpdateAgentes(canal, comando("900", "/falta x"), d);
+        expect(String(enviados(api)[1]!.cuerpo.text)).toContain("Escribí qué falta, entre 2 y 80 letras.");
+        expect(faltantes()).toHaveLength(1);
+      });
+
+      it("un texto más largo que el de «Falta algo» se recorta a 80 letras (no da error)", async () => {
+        equipoConStock();
+        const { d } = deps();
+        await procesarUpdateAgentes(canal, comando("900", `/falta ${"x".repeat(150)}`), d);
+        expect(faltantes()).toEqual([expect.objectContaining({ texto: "x".repeat(80) })]);
+      });
+
+      it("sin nadie a cargo de Stock no anota: lo dice", async () => {
+        equipo();
+        const { api, d } = deps();
+        await procesarUpdateAgentes(canal, comando("900", "/falta sobre"), d);
+        await procesarUpdateAgentes(canal, comando("555", "/falta sobre"), d);
+        expect(faltantes()).toHaveLength(0);
+        expect(enviados(api).map((m) => m.cuerpo.text)).toEqual(["Todavía no hay nadie a cargo de Stock.", "Todavía no hay nadie a cargo de Stock."]);
+      });
+
+      it("Daniel anota desde su chat (sin persona); otro comando, otro chat o el interruptor apagado: silencio", async () => {
+        equipoConStock();
+        productos();
+        const { api, d } = deps();
+        await procesarUpdateAgentes(canal, comando("555", "/falta sobre 19"), d);
+        expect(faltantes()).toEqual([expect.objectContaining({ productId: "sobre19", creadoPorUserId: null })]);
+        await procesarUpdateAgentes(canal, comando("900", "/ayuda"), d);
+        await procesarUpdateAgentes(canal, comando("666", "/falta sobre"), d);
+        expect(enviados(api)).toHaveLength(1);
+        expect(faltantes()).toHaveLength(1);
+      });
+
+      it("con los agentes apagados no anota nada, ni para Daniel", async () => {
+        equipoConStock({ encendido: false });
+        const { api, d } = deps();
+        await procesarUpdateAgentes(canal, comando("900", "/falta sobre"), d);
+        await procesarUpdateAgentes(canal, comando("555", "/falta sobre"), d);
+        expect(api.llamadas).toHaveLength(0);
+        expect(faltantes()).toHaveLength(0);
+      });
+
+      async function anotadoPorSabi(texto = "sobre") {
+        await procesarUpdateAgentes(canal, comando("900", `/falta ${texto}`), deps().d);
+        return faltantes()[0]!.id as string;
+      }
+
+      it("«Se terminó» con el producto ya unido: cambia el motivo, confirma en el mismo mensaje y saca los botones", async () => {
+        equipoConStock();
+        productos();
+        const id = await anotadoPorSabi("ribbon");
+        const { api, d } = deps();
+        await procesarUpdateAgentes(canal, boton(`st:fm:${id}:A`, "900"), d);
+        expect(faltantes()[0]).toMatchObject({ motivo: "AGOTADO" });
+        expect(api.llamadas.map((l) => l.metodo)).toEqual(["answerCallbackQuery", "editMessageText"]);
+        expect(api.llamadas[0]!.cuerpo).toMatchObject({ text: "Anotado: Ribbon Kodak 6x8 · Se terminó" });
+        expect(api.llamadas[1]!.cuerpo).toMatchObject({ chat_id: "900", message_id: 77, text: "Anotado: Ribbon Kodak 6x8 · Se terminó", reply_markup: { inline_keyboard: [] } });
+        await procesarUpdateAgentes(canal, boton(`st:fm:${id}:C`, "900"), d);
+        expect(faltantes()[0]).toMatchObject({ motivo: "PEDIDO_SIN_STOCK" });
+      });
+
+      it("motivo primero sin producto: sigue ofreciendo los parecidos; al elegir uno, queda sin botones", async () => {
+        equipoConStock();
+        productos();
+        const id = await anotadoPorSabi();
+        const motivo = deps();
+        await procesarUpdateAgentes(canal, boton(`st:fm:${id}:A`, "900"), motivo.d);
+        expect(faltantes()[0]).toMatchObject({ motivo: "AGOTADO", productId: null });
+        expect(motivo.api.llamadas[1]!.cuerpo).toMatchObject({ text: "Anotado: sobre · Se terminó\n¿Es alguno de estos?" });
+        expect(datosDe(motivo.api.llamadas[1]!.cuerpo)).toEqual([`st:fp:${id}:sobre13:1`, `st:fp:${id}:sobre19:1`, `st:fn:${id}:1`]);
+
+        const producto = deps();
+        await procesarUpdateAgentes(canal, boton(`st:fp:${id}:sobre19:1`, "900"), producto.d);
+        expect(faltantes()[0]).toMatchObject({ motivo: "AGOTADO", productId: "sobre19", texto: "sobre" });
+        expect(producto.api.llamadas[1]!.cuerpo).toMatchObject({ text: "Anotado: Sobre 19x24 · Se terminó", reply_markup: { inline_keyboard: [] } });
+
+        const ninguno = deps();
+        await procesarUpdateAgentes(canal, boton(`st:fn:${id}:1`, "900"), ninguno.d);
+        expect(ninguno.api.llamadas[1]!.cuerpo).toMatchObject({ reply_markup: { inline_keyboard: [] } });
+      });
+
+      it("algo que no se vende: al elegir el motivo queda sin botones", async () => {
+        equipoConStock();
+        productos();
+        const id = await anotadoPorSabi("cuadro VGO");
+        const { api, d } = deps();
+        await procesarUpdateAgentes(canal, boton(`st:fm:${id}:C`, "900"), d);
+        expect(api.llamadas[1]!.cuerpo).toMatchObject({ text: "Anotado: cuadro VGO · Un cliente lo pidió y no había", reply_markup: { inline_keyboard: [] } });
+      });
+
+      it("elegir el producto lo une y conserva el texto; «Ninguno» lo deja así; los dos siguen ofreciendo el motivo", async () => {
+        equipoConStock();
+        productos();
+        const id = await anotadoPorSabi();
+        const elegir = deps();
+        await procesarUpdateAgentes(canal, boton(`st:fp:${id}:sobre13`, "900"), elegir.d);
+        expect(faltantes()[0]).toMatchObject({ productId: "sobre13", texto: "sobre", motivo: "POCO" });
+        expect(elegir.api.llamadas[1]!.cuerpo).toMatchObject({ text: expect.stringContaining("Anotado: Sobre 13x18 · Queda poco") });
+        expect(datosDe(elegir.api.llamadas[1]!.cuerpo)).toEqual([`st:fm:${id}:P:1`, `st:fm:${id}:A:1`, `st:fm:${id}:C:1`]);
+        // Elegido el motivo después del producto: queda sin botones.
+        const fin = deps();
+        await procesarUpdateAgentes(canal, boton(`st:fm:${id}:A:1`, "900"), fin.d);
+        expect(fin.api.llamadas[1]!.cuerpo).toMatchObject({ text: "Anotado: Sobre 13x18 · Se terminó", reply_markup: { inline_keyboard: [] } });
+
+        const ninguno = deps();
+        await procesarUpdateAgentes(canal, boton(`st:fn:${id}`, "900"), ninguno.d);
+        expect(ninguno.api.llamadas.map((l) => l.metodo)).toEqual(["answerCallbackQuery", "editMessageText"]);
+        expect(datosDe(ninguno.api.llamadas[1]!.cuerpo)).toHaveLength(3);
+      });
+
+      it("un producto de otro espacio no se une", async () => {
+        equipoConStock();
+        productos();
+        B.agregar("product", { id: "ajeno", workspaceId: "otro-espacio", name: "Sobre ajeno" });
+        const id = await anotadoPorSabi();
+        const { api, d } = deps();
+        await procesarUpdateAgentes(canal, boton(`st:fp:${id}:ajeno`, "900"), d);
+        expect(faltantes()[0]).toMatchObject({ productId: null });
+        expect(api.llamadas).toEqual([{ metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "No encontré esa anotación." }) }]);
+      });
+
+      it("Cami no puede cambiar lo que anotó Sabi; Daniel sí", async () => {
+        equipoConStock();
+        productos();
+        const id = await anotadoPorSabi();
+        const cami = deps();
+        await procesarUpdateAgentes(canal, boton(`st:fm:${id}:A`, "901"), cami.d);
+        expect(faltantes()[0]).toMatchObject({ motivo: "POCO" });
+        expect(cami.api.llamadas).toEqual([{ metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "Esto lo anotó otra persona." }) }]);
+
+        await procesarUpdateAgentes(canal, boton(`st:fm:${id}:A`), deps().d);
+        expect(faltantes()[0]).toMatchObject({ motivo: "AGOTADO" });
+      });
+
+      it("«Deshacer el ajuste» (st:u:) del conteo: sólo Daniel; Sabi no puede", async () => {
+        equipoConStock();
+        const deshacer = vi.fn(async () => ({ ok: true, texto: "Listo: deshice el ajuste de Kit Kodak 305 (+238)." }));
+        const sabi = deps();
+        await procesarUpdateAgentes(canal, boton("st:u:rk1", "900"), { ...sabi.d, stock: { deshacer } });
+        expect(deshacer).not.toHaveBeenCalled();
+        expect(sabi.api.llamadas).toEqual([{ metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "Esto ya no está a tu cargo." }) }]);
+
+        const daniel = deps();
+        await procesarUpdateAgentes(canal, boton("st:u:rk1"), { ...daniel.d, stock: { deshacer } });
+        expect(deshacer).toHaveBeenCalledWith(WS, "rk1", null);
+        expect(daniel.api.llamadas.map((l) => l.metodo)).toEqual(["answerCallbackQuery", "editMessageReplyMarkup", "sendMessage"]);
+
+        // La segunda vez el ajuste ya se deshizo: lo dice y deja el mensaje como está.
+        deshacer.mockResolvedValueOnce({ ok: false, texto: "Ese ajuste ya se deshizo." });
+        const otra = deps();
+        await procesarUpdateAgentes(canal, boton("st:u:rk1"), { ...otra.d, stock: { deshacer } });
+        expect(otra.api.llamadas).toEqual([{ metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "Ese ajuste ya se deshizo." }) }]);
+      });
+
+      it("la compra (st:a / st:d): sólo Daniel aprueba o descarta, en el espacio de los agentes", async () => {
+        equipo();
+        B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "STOCK", userId: SABI, plazoHoras: null });
+        const compra = vi.fn(async () => ({ ok: true, texto: "✅ Compra aprobada. Le avisé a Sabi que haga el pedido." }));
+        const sabi = deps();
+        await procesarUpdateAgentes(canal, boton("st:a:pc1", "900"), { ...sabi.d, stock: { compra } });
+        expect(compra).not.toHaveBeenCalled();
+        expect(sabi.api.llamadas).toEqual([{ metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "Esto ya no está a tu cargo." }) }]);
+
+        const daniel = deps();
+        await procesarUpdateAgentes(canal, boton("st:a:pc1"), { ...daniel.d, stock: { compra } });
+        expect(compra).toHaveBeenLastCalledWith("pc1", "APROBAR", { userId: null, workspaceId: WS }, expect.anything());
+        expect(daniel.api.llamadas.map((l) => l.metodo)).toEqual(["answerCallbackQuery", "editMessageReplyMarkup", "sendMessage"]);
+
+        compra.mockResolvedValueOnce({ ok: false, texto: "Esta compra ya se resolvió." });
+        const otra = deps();
+        await procesarUpdateAgentes(canal, boton("st:d:pc1"), { ...otra.d, stock: { compra } });
+        expect(compra).toHaveBeenLastCalledWith("pc1", "DESCARTAR", { userId: null, workspaceId: WS }, expect.anything());
+        expect(otra.api.llamadas).toEqual([{ metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "Esta compra ya se resolvió." }) }]);
+      });
+
+      it("la respuesta de Daniel a la compra la corrige con su nota; la de Sabi no, y nunca cae en Saludos", async () => {
+        equipo();
+        B.agregar("fotofficeAgenteResponsable", { workspaceId: WS, agente: "STOCK", userId: SABI, plazoHoras: null });
+        B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "STOCK", refId: "compra:pc1", chatId: "555", messageId: 60, tipo: "PROPUESTA" });
+        B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "STOCK", refId: "compra:pc1", chatId: "900", messageId: 61, tipo: "PROPUESTA" });
+        S.resolver.mockClear();
+        const compra = vi.fn(async () => ({ ok: true, texto: "✏️ Listo: la compra volvió a Sabi con tu nota." }));
+
+        const daniel = deps();
+        await procesarUpdateAgentes(canal, { tipo: "RESPUESTA", chatId: "555", chatPrivado: true, deId: "555", messageId: "5", respondeA: "60", texto: "100 sobres, no 200" }, { ...daniel.d, stock: { compra } });
+        expect(compra).toHaveBeenCalledExactlyOnceWith("pc1", "CORREGIR", { userId: null, nota: "100 sobres, no 200", workspaceId: WS }, expect.anything());
+        expect(daniel.api.llamadas).toEqual([{ metodo: "sendMessage", cuerpo: expect.objectContaining({ chat_id: "555", text: "✏️ Listo: la compra volvió a Sabi con tu nota." }) }]);
+
+        const sabi = deps();
+        await procesarUpdateAgentes(canal, responde("900", "61", "dale"), { ...sabi.d, stock: { compra } });
+        expect(compra).toHaveBeenCalledTimes(1);
+        expect(sabi.api.llamadas).toEqual([{ metodo: "sendMessage", cuerpo: expect.objectContaining({ chat_id: "900", text: "Para cambiar la compra, entrá a tu «Mi día»." }) }]);
+
+        // Un mensaje de Stock que no es de una compra (refId raro) tampoco va a Saludos.
+        B.agregar("fotofficeAgenteMensaje", { workspaceId: WS, agente: "STOCK", refId: "otra-cosa", chatId: "555", messageId: 62, tipo: "PROPUESTA" });
+        const raro = deps();
+        await procesarUpdateAgentes(canal, { tipo: "RESPUESTA", chatId: "555", chatPrivado: true, deId: "555", messageId: "6", respondeA: "62", texto: "x" }, { ...raro.d, stock: { compra } });
+        expect(compra).toHaveBeenCalledTimes(1);
+        expect(raro.api.llamadas).toEqual([{ metodo: "sendMessage", cuerpo: expect.objectContaining({ text: "No encontré esa propuesta." }) }]);
+        expect(S.resolver).not.toHaveBeenCalled();
+      });
+
+      it("una anotación de otro espacio o un botón de Stock que no es de /falta no hace nada", async () => {
+        equipoConStock();
+        B.agregar("fotofficeFaltante", { id: "ajena", workspaceId: "otro-espacio", motivo: "POCO", origen: "TELEGRAM", texto: "x", creadoPorUserId: SABI });
+        const ajena = deps();
+        await procesarUpdateAgentes(canal, boton("st:fm:ajena:A", "900"), ajena.d);
+        expect(ajena.api.llamadas).toEqual([{ metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "No encontré esa anotación." }) }]);
+        expect(faltantes()[0]).toMatchObject({ motivo: "POCO" });
+
+        const otro = deps();
+        await procesarUpdateAgentes(canal, boton("st:xx:algo"), otro.d);
+        expect(otro.api.llamadas).toEqual([{ metodo: "answerCallbackQuery", cuerpo: expect.objectContaining({ text: "No entendí ese botón." }) }]);
+      });
+    });
+
     it("Seguimiento (sc:): aprobar, descartar, posponer y corregir respondiendo, con quien escribe", async () => {
       equipo();
       SC.resolver.mockClear();

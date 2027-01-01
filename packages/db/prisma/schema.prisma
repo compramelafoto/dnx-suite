@@ -8020,6 +8020,9 @@ model Workspace {
   fotofficeSaludos               FotofficeSaludo[]
   fotofficeCobranzas             FotofficeCobranza[]
   fotofficeSeguimientos          FotofficeSeguimiento[]
+  fotofficeFaltantes             FotofficeFaltante[]
+  fotofficeConteosStock          FotofficeConteoStock[]
+  fotofficePropuestasCompra      FotofficePropuestaCompra[]
   clientAudits                   ClientAudit[]
   productStoreListings           ProductStoreListing[]
   storeSettings                  StoreSettings?
@@ -22306,6 +22309,8 @@ model FotofficeInsumo {
   unidadCompra      String?
   /// Cuántas `unidad` trae cada `unidadCompra`.
   unidadesPorCompra Int?
+  /// Días que tarda el proveedor en entregarlo (agente de Stock y compras).
+  demoraDias        Int?
   createdAt         DateTime @default(now())
   updatedAt         DateTime @updatedAt
 
@@ -23301,6 +23306,7 @@ model FotofficeProveedor {
   recepciones         FotofficeRecepcion[]
   aliasStock          FotofficeAliasProveedor[]
   avisosListaLab      FotofficeAvisoListaLab[]
+  comprasRenglones    FotofficePropuestaCompraRenglon[]
   /// Laboratorio de CompraMeLaFoto al que corresponde (otra base: sin clave foránea).
   labId               Int?
 
@@ -24112,6 +24118,9 @@ model Product {
   fotofficeListaEmparejamientos FotofficeListaProveedorEmparejamiento[]
   fotofficeEquivalencias  FotofficeEquivalenciaProveedor[]
   fotofficeAliasProveedor FotofficeAliasProveedor[]
+  fotofficeFaltantes      FotofficeFaltante[]
+  fotofficeConteoRenglones FotofficeConteoStockRenglon[]
+  fotofficeCompraRenglones FotofficePropuestaCompraRenglon[]
 
   @@unique([workspaceId, sku])
   @@index([preferredProveedorId])
@@ -32016,6 +32025,129 @@ model FotofficeSeguimiento {
   @@unique([versionId, paso, dia])
   @@index([workspaceId, estado])
   @@index([workspaceId, consultaLeadId])
+}
+
+/// Lo que alguien anotó que falta (agente de Stock y compras).
+model FotofficeFaltante {
+  id               String   @id @default(cuid())
+  workspaceId      String
+  /// Sin producto cuando lo que pidieron no está cargado: ahí vale `texto`.
+  productId        String?
+  texto            String?
+  comentario       String?
+  /// POCO | AGOTADO | PEDIDO_SIN_STOCK
+  motivo           String
+  /// MI_DIA | TELEGRAM
+  origen           String
+  /// User.id, sin relación.
+  creadoPorUserId  Int?
+  creadoEn         DateTime @default(now())
+
+  workspace Workspace @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  product   Product?  @relation(fields: [productId], references: [id], onDelete: SetNull)
+
+  @@index([workspaceId, creadoEn])
+  @@index([productId])
+}
+
+/// El conteo semanal de estante, uno por espacio y por semana (agente de Stock y compras).
+model FotofficeConteoStock {
+  id               String    @id @default(cuid())
+  workspaceId      String
+  /// El lunes de la semana (fecha de Argentina).
+  semana           DateTime  @db.Date
+  /// PENDIENTE | HECHO | VENCIDO
+  estado           String    @default("PENDIENTE")
+  /// User.id, sin relación.
+  hechoPorUserId   Int?
+  hechoEn          DateTime?
+  recordadoEn      DateTime?
+  pasadoADanielEn  DateTime?
+
+  workspace Workspace                      @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  renglones FotofficeConteoStockRenglon[]
+
+  @@unique([workspaceId, semana])
+}
+
+/// Un producto a contar en el conteo semanal.
+model FotofficeConteoStockRenglon {
+  id               String  @id @default(cuid())
+  conteoId         String
+  productId        String
+  /// Lo que decía el sistema al armar el conteo.
+  sistema          Int
+  contado          Int?
+  /// Cómo se contó (rollos y copias del rollo, o paquetes y sueltos).
+  detalle          Json?
+  /// El AJUSTE que escribió (StockMovement.id, sin relación).
+  movimientoId     String?
+  diferenciaGrande Boolean @default(false)
+  deshecho         Boolean @default(false)
+  orden            Int
+
+  conteo  FotofficeConteoStock @relation(fields: [conteoId], references: [id], onDelete: Cascade)
+  product Product              @relation(fields: [productId], references: [id], onDelete: Restrict)
+
+  @@unique([conteoId, productId])
+  @@index([conteoId])
+  @@index([productId])
+}
+
+/// La propuesta de compra de la semana, o la urgente (agente de Stock y compras).
+model FotofficePropuestaCompra {
+  id          String    @id @default(cuid())
+  workspaceId String
+  /// El lunes de la semana (fecha de Argentina).
+  semana      DateTime  @db.Date
+  /// PENDIENTE_SABI | PENDIENTE_DANIEL | APROBADA | DESCARTADA | VENCIDA
+  estado      String    @default("PENDIENTE_SABI")
+  urgente     Boolean   @default(false)
+  resumen     String
+  notaDaniel  String?
+  /// Armada con los números del sistema porque esa semana no se contó.
+  sinConteo   Boolean   @default(false)
+  venceEn     DateTime
+  creadaEn    DateTime  @default(now())
+  resueltaEn  DateTime?
+  /// User.id, sin relación.
+  resueltaPor Int?
+  /// Cuándo se le recordó a Daniel la compra que vencía en sus manos (una sola vez).
+  recordadaDanielEn DateTime?
+
+  workspace Workspace                         @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
+  renglones FotofficePropuestaCompraRenglon[]
+
+  @@unique([workspaceId, semana, urgente])
+  @@index([workspaceId, estado])
+}
+
+/// Un producto a comprar dentro de una propuesta de compra.
+model FotofficePropuestaCompraRenglon {
+  id            String    @id @default(cuid())
+  propuestaId   String
+  productId     String
+  cantidad      Int
+  unidadCompra  String?
+  proveedorId   String?
+  porque        String
+  /// AGENTE | SABI
+  origen        String    @default("AGENTE")
+  /// PROPUESTO | SACADO | PEDIDO | RECIBIDO
+  estado        String    @default("PROPUESTO")
+  pedidoEn      DateTime?
+  recibidoEn    DateTime?
+  recordadoEn   DateTime?
+  avisoDanielEn DateTime?
+
+  propuesta FotofficePropuestaCompra @relation(fields: [propuestaId], references: [id], onDelete: Cascade)
+  product   Product                  @relation(fields: [productId], references: [id], onDelete: Restrict)
+  proveedor FotofficeProveedor?      @relation(fields: [proveedorId], references: [id], onDelete: SetNull)
+
+  @@unique([propuestaId, productId])
+  @@index([propuestaId])
+  @@index([productId])
+  @@index([proveedorId])
 }
 
 /// Tarjetas souvenir automáticas: el interruptor y quiénes las aprueban en cada espacio.

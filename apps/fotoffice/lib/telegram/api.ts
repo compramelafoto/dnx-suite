@@ -196,3 +196,11 @@ export function cambiarBotones(token: string, chatId: string, messageId: string,
     deps,
   );
 }
+
+/** Los comandos del menú del bot de agentes (los que se ven al escribir «/»). */
+export const COMANDOS_DEL_BOT = [{ command: "falta", description: "Anotar algo que falta" }] as const;
+
+/** `setMyCommands`: deja el menú de comandos del bot. Se corre una vez, al encender el agente de Stock. */
+export function configurarComandos(token: string, deps: DepsTelegramApi = {}) {
+  return llamarTelegram<boolean>(token, "setMyCommands", { commands: COMANDOS_DEL_BOT }, deps);
+}

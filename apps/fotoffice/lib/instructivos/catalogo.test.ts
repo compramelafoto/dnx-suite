@@ -50,7 +50,7 @@ describe("catálogo de instructivos", () => {
 
   it("la sección Stock tiene las guías de insumos, con módulo de ventas", () => {
     const stock = INSTRUCTIVOS.filter((g) => g.seccion === "Stock").map((g) => g.slug);
-    expect(stock).toEqual(["stock-cargar-paso-a-paso", "stock-insumos-alta", "stock-receta-consumo", "stock-embalaje", "stock-contar-y-ajustar", "stock-recibir-pedido", "stock-importar-factura", "stock-importar-con-chatgpt", "stock-avisos-y-compras"]);
+    expect(stock).toEqual(["stock-cargar-paso-a-paso", "stock-insumos-alta", "stock-receta-consumo", "stock-embalaje", "stock-contar-y-ajustar", "stock-recibir-pedido", "stock-importar-factura", "stock-importar-con-chatgpt", "stock-avisos-y-compras", "stock-falta-algo-y-conteo"]);
     for (const g of INSTRUCTIVOS.filter((x) => x.seccion === "Stock")) expect(g.moduleKey).toBe("sales");
   });
 
@@ -86,6 +86,13 @@ describe("catálogo de instructivos", () => {
     expect(instructivosVisibles(INSTRUCTIVOS, mostrador).some((g) => g.slug === slug)).toBe(false);
     expect(instructivosVisibles(INSTRUCTIVOS, mostrador, false, ["sales.catalog"]).find((g) => g.slug === slug)?.seccion).toBe("Ventas");
     expect(instructivosVisibles(INSTRUCTIVOS, mostrador, true).some((g) => g.slug === slug)).toBe(true);
+  });
+
+  it("la guía de «Falta algo» y el conteo la ve quien ve Stock, sin la acción de catálogo", () => {
+    const slug = "stock-falta-algo-y-conteo";
+    expect(instructivosVisibles(INSTRUCTIVOS, { sales: "VIEW" }).find((g) => g.slug === slug)?.seccion).toBe("Stock");
+    expect(instructivosVisibles(INSTRUCTIVOS, {}).some((g) => g.slug === slug)).toBe(false);
+    expect(JSON.stringify(buscarInstructivo(slug))).not.toMatch(/\bplata\b/i);
   });
 
   it("ningún paso tiene un recuadro del sistema vacío", () => {
