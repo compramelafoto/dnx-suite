@@ -46,3 +46,16 @@ describe("descuentos en la galería de cualquier fotógrafo", () => {
     expect((await loadGalleryPricingSnapshot(prisma, { ...propio, ventaConRecargo: true }, 15)).showBand).toBe(false);
   });
 });
+
+describe("cuánto sale cada foto en cada escalón", () => {
+  it("muestra los mismos montos que cobra la compra", async () => {
+    const r = await loadGalleryPricingSnapshot(prisma, album, 15);
+    expect(r.kind === "DIGITAL_UNIFORM" && r.tierPrices?.map((t) => [t.minQuantity, t.unitPriceArs])).toEqual([
+      [5, 7700], [10, 5899], [20, 4500], [30, 3499],
+    ]);
+  });
+  it("un escalón sin descuento no aparece", async () => {
+    const r = await loadGalleryPricingSnapshot(prisma, { ...album, digitalDiscount10Plus: null, digitalDiscount30Plus: 0 }, 15);
+    expect(r.kind === "DIGITAL_UNIFORM" && r.tierPrices?.map((t) => t.minQuantity)).toEqual([5, 20]);
+  });
+});

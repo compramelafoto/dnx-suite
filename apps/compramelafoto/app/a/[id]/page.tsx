@@ -852,6 +852,7 @@ export default async function Page({
             }}
             galleryPricing={galleryPricing}
             invitarPorPromociones={esAlbumDeAgencia}
+            precioDebajoDeLasFotos={esAlbumDeAgencia}
             permitirSubirFoto={albumPermiteSubirFoto(album.id)}
             enablePrintedPhotos={(album as { enablePrintedPhotos?: boolean }).enablePrintedPhotos !== false}
             publicSlug={album.publicSlug ?? null}
