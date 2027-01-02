@@ -3,6 +3,7 @@ import { prisma } from "@/lib/prisma";
 import { requireAuth } from "@/lib/auth";
 import { Role } from "@prisma/client";
 import { excludeTestOrderWhere } from "@/lib/reporting/exclude-test-rows";
+import { standalonePrintOrderWhere } from "@/lib/reporting/print-order-album-copies";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -33,14 +34,17 @@ export async function GET(req: NextRequest) {
       orderWhere.createdAt = dateFilter;
     }
 
+    // Sin las copias de pedidos de álbum: su venta y su comisión ya están en Order.
+    const standalonePrintWhere = { ...printWhere, ...(await standalonePrintOrderWhere(prisma)) };
+
     // PrintOrder (impresiones) + Order (álbumes): todas las ventas
     const [printSales, printPlatform, printLab, printPhotographer, printCount, orderSales, orderPlatform, orderCount] =
       await Promise.all([
-        prisma.printOrder.aggregate({ where: printWhere, _sum: { total: true } }),
-        prisma.printOrder.aggregate({ where: printWhere, _sum: { platformCommission: true } }),
+        prisma.printOrder.aggregate({ where: standalonePrintWhere, _sum: { total: true } }),
+        prisma.printOrder.aggregate({ where: standalonePrintWhere, _sum: { platformCommission: true } }),
         prisma.printOrder.aggregate({ where: printWhere, _sum: { labCommission: true } }),
         prisma.printOrder.aggregate({ where: printWhere, _sum: { photographerCommission: true } }),
-        prisma.printOrder.count({ where: printWhere }),
+        prisma.printOrder.count({ where: standalonePrintWhere }),
         prisma.order.aggregate({ where: orderWhere, _sum: { totalCents: true } }),
         prisma.order.aggregate({ where: orderWhere, _sum: { platformCommissionCents: true } }),
         prisma.order.count({ where: orderWhere }),

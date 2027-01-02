@@ -2,6 +2,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { prisma } from "@/lib/prisma";
 import { getPhotosUploadedTotal } from "@/lib/platform-metrics";
 import { excludeTestArsOrderWhere } from "@/lib/reporting/exclude-test-rows";
+import { standalonePrintOrderWhere } from "@/lib/reporting/print-order-album-copies";
 import { requireAuth } from "@/lib/auth";
 import { Role } from "@prisma/client";
 import { getAppConfig } from "@/lib/services/settingsService";
@@ -63,6 +64,9 @@ export async function GET(req: NextRequest) {
     weekStart.setDate(weekStart.getDate() - 7);
     const monthStart = new Date(Date.UTC(y, m, 1, 3, 0, 0, 0));
 
+    // Sin las copias de pedidos de álbum: ya están sumadas en Order.
+    const standalonePrints = await standalonePrintOrderWhere(prisma);
+
     // Ventas: confirmadas (PAID), pendientes (PENDING), con error (FAILED/REFUNDED)
     const [
       salesTodayPaidPrint,
@@ -73,7 +77,7 @@ export async function GET(req: NextRequest) {
       salesTodayFailedOrder,
     ] = await Promise.all([
       prisma.printOrder.aggregate({
-        where: { paymentStatus: "PAID", createdAt: { gte: todayStart } },
+        where: { ...standalonePrints, paymentStatus: "PAID", createdAt: { gte: todayStart } },
         _sum: { total: true },
       }),
       prisma.order.aggregate({
@@ -81,7 +85,7 @@ export async function GET(req: NextRequest) {
         _sum: { totalCents: true },
       }),
       prisma.printOrder.aggregate({
-        where: { paymentStatus: "PENDING", createdAt: { gte: todayStart } },
+        where: { ...standalonePrints, paymentStatus: "PENDING", createdAt: { gte: todayStart } },
         _sum: { total: true },
       }),
       prisma.order.aggregate({
@@ -90,6 +94,7 @@ export async function GET(req: NextRequest) {
       }),
       prisma.printOrder.aggregate({
         where: {
+          ...standalonePrints,
           paymentStatus: { in: ["FAILED", "REFUNDED"] },
           createdAt: { gte: todayStart },
         },
@@ -120,7 +125,7 @@ export async function GET(req: NextRequest) {
       salesWeekFailedOrder,
     ] = await Promise.all([
       prisma.printOrder.aggregate({
-        where: { paymentStatus: "PAID", createdAt: { gte: weekStart } },
+        where: { ...standalonePrints, paymentStatus: "PAID", createdAt: { gte: weekStart } },
         _sum: { total: true },
       }),
       prisma.order.aggregate({
@@ -128,7 +133,7 @@ export async function GET(req: NextRequest) {
         _sum: { totalCents: true },
       }),
       prisma.printOrder.aggregate({
-        where: { paymentStatus: "PENDING", createdAt: { gte: weekStart } },
+        where: { ...standalonePrints, paymentStatus: "PENDING", createdAt: { gte: weekStart } },
         _sum: { total: true },
       }),
       prisma.order.aggregate({
@@ -137,6 +142,7 @@ export async function GET(req: NextRequest) {
       }),
       prisma.printOrder.aggregate({
         where: {
+          ...standalonePrints,
           paymentStatus: { in: ["FAILED", "REFUNDED"] },
           createdAt: { gte: weekStart },
         },
@@ -167,7 +173,7 @@ export async function GET(req: NextRequest) {
       salesMonthFailedOrder,
     ] = await Promise.all([
       prisma.printOrder.aggregate({
-        where: { paymentStatus: "PAID", createdAt: { gte: monthStart } },
+        where: { ...standalonePrints, paymentStatus: "PAID", createdAt: { gte: monthStart } },
         _sum: { total: true },
       }),
       prisma.order.aggregate({
@@ -175,7 +181,7 @@ export async function GET(req: NextRequest) {
         _sum: { totalCents: true },
       }),
       prisma.printOrder.aggregate({
-        where: { paymentStatus: "PENDING", createdAt: { gte: monthStart } },
+        where: { ...standalonePrints, paymentStatus: "PENDING", createdAt: { gte: monthStart } },
         _sum: { total: true },
       }),
       prisma.order.aggregate({
@@ -184,6 +190,7 @@ export async function GET(req: NextRequest) {
       }),
       prisma.printOrder.aggregate({
         where: {
+          ...standalonePrints,
           paymentStatus: { in: ["FAILED", "REFUNDED"] },
           createdAt: { gte: monthStart },
         },
@@ -208,7 +215,7 @@ export async function GET(req: NextRequest) {
     // Pedidos hoy: PrintOrder + Order (álbum)
     const [ordersTodayPrint, ordersTodayOrder] = await Promise.all([
       prisma.printOrder.count({
-        where: { createdAt: { gte: todayStart } },
+        where: { ...standalonePrints, createdAt: { gte: todayStart } },
       }),
       prisma.order.count({
         where: { ...excludeTestArsOrderWhere, createdAt: { gte: todayStart } },
@@ -244,12 +251,14 @@ export async function GET(req: NextRequest) {
       ] = await Promise.all([
         prisma.printOrder.count({
           where: {
+            ...standalonePrints,
             orderType: "PRINT",
             createdAt: { gte: thirtyDaysAgo },
           },
         }),
         prisma.printOrder.count({
           where: {
+            ...standalonePrints,
             orderType: "DIGITAL",
             createdAt: { gte: thirtyDaysAgo },
           },
@@ -260,6 +269,7 @@ export async function GET(req: NextRequest) {
         // Pedidos efectivos (pagados) hoy
         prisma.printOrder.count({
           where: {
+            ...standalonePrints,
             paymentStatus: "PAID",
             createdAt: { gte: todayStart },
           },
@@ -274,6 +284,7 @@ export async function GET(req: NextRequest) {
         // Pedidos efectivos (pagados) últimos 30 días
         prisma.printOrder.count({
           where: {
+            ...standalonePrints,
             paymentStatus: "PAID",
             createdAt: { gte: thirtyDaysAgo },
           },
@@ -288,6 +299,7 @@ export async function GET(req: NextRequest) {
         // Pedidos cancelados/reembolsados (30d)
         prisma.printOrder.count({
           where: {
+            ...standalonePrints,
             paymentStatus: { in: ["REFUNDED", "FAILED"] },
             createdAt: { gte: thirtyDaysAgo },
           },
@@ -302,6 +314,7 @@ export async function GET(req: NextRequest) {
         // Pedidos pendientes (no finalizados) (30d)
         prisma.printOrder.count({
           where: {
+            ...standalonePrints,
             paymentStatus: "PENDING",
             createdAt: { gte: thirtyDaysAgo },
           },
@@ -446,6 +459,7 @@ export async function GET(req: NextRequest) {
     const [paidPrintOrders, paidAlbumOrders] = await Promise.all([
       prisma.printOrder.findMany({
         where: {
+          ...standalonePrints,
           paymentStatus: "PAID",
           createdAt: { gte: thirtyDaysAgo },
         },
@@ -496,7 +510,7 @@ export async function GET(req: NextRequest) {
 
     const [ordersLast14Print, ordersLast14Album] = await Promise.all([
       prisma.printOrder.findMany({
-        where: { createdAt: { gte: fourteenDaysAgo } },
+        where: { ...standalonePrints, createdAt: { gte: fourteenDaysAgo } },
         select: { createdAt: true },
       }),
       prisma.order.findMany({
@@ -526,6 +540,7 @@ export async function GET(req: NextRequest) {
     const [salesLast14Print, salesLast14Album] = await Promise.all([
       prisma.printOrder.findMany({
         where: {
+          ...standalonePrints,
           paymentStatus: "PAID",
           createdAt: { gte: fourteenDaysAgo },
         },
@@ -564,6 +579,7 @@ export async function GET(req: NextRequest) {
     const [printOrdersByDay, digitalPrintOrdersByDay, paidAlbumOrdersWithItems] = await Promise.all([
       prisma.printOrder.findMany({
         where: {
+          ...standalonePrints,
           paymentStatus: "PAID",
           orderType: { in: ["PRINT", "COMBO"] },
           createdAt: { gte: thirtyDaysAgo },
@@ -572,6 +588,7 @@ export async function GET(req: NextRequest) {
       }),
       prisma.printOrder.findMany({
         where: {
+          ...standalonePrints,
           paymentStatus: "PAID",
           orderType: "DIGITAL",
           createdAt: { gte: thirtyDaysAgo },
@@ -686,6 +703,7 @@ export async function GET(req: NextRequest) {
       prisma.printOrderItem.count({
         where: {
           order: {
+            ...standalonePrints,
             paymentStatus: "PAID",
           },
         },

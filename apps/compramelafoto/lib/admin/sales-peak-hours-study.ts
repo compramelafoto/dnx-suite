@@ -1,5 +1,6 @@
 import type { PrismaClient } from "@prisma/client";
 import { excludeTestArsOrderWhere } from "@/lib/reporting/exclude-test-rows";
+import { standalonePrintOrderWhere } from "@/lib/reporting/print-order-album-copies";
 
 const TZ = "America/Argentina/Buenos_Aires";
 const PERIOD_DAYS = 90;
@@ -136,9 +137,10 @@ export async function computeSalesPeakHoursStudy(
   const rangeStart = new Date(todayStart);
   rangeStart.setUTCDate(rangeStart.getUTCDate() - periodDays);
 
+  const standalonePrints = await standalonePrintOrderWhere(prisma);
   const [paidPrintOrders, paidAlbumOrders] = await Promise.all([
     prisma.printOrder.findMany({
-      where: { paymentStatus: "PAID", createdAt: { gte: rangeStart } },
+      where: { ...standalonePrints, paymentStatus: "PAID", createdAt: { gte: rangeStart } },
       select: { createdAt: true, total: true },
     }),
     prisma.order.findMany({
