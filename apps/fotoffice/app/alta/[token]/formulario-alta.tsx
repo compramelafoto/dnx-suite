@@ -118,7 +118,10 @@ export function FormularioAlta({
       {enviado ? (
         <div role="status" className="fo-alert-success rounded-xl p-4 text-sm leading-relaxed">
           <p className="font-semibold">¡Recibimos tus respuestas, gracias!</p>
-          <p>Con esto armamos tu espacio y te avisamos. Si te acordás de algo más, podés seguir completando: se guarda solo.</p>
+          <p>
+            {cuestionario.despedida ??
+              "Con esto armamos tu espacio y te avisamos. Si te acordás de algo más, podés seguir completando: se guarda solo."}
+          </p>
         </div>
       ) : null}
 
