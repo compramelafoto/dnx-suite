@@ -5,6 +5,7 @@ import Button from "@/components/ui/Button";
 import QRCode from "qrcode";
 import HiddenAlbumAvisame from "./HiddenAlbumAvisame";
 import { achicarSelfie } from "@/lib/photo/achicar-selfie";
+import { MAX_PERSONAS_POR_FOTO } from "@/lib/photo/subir-foto-en-vez-de-selfie";
 import {
   BIOMETRIC_CONSENT_FIELD,
   BIOMETRIC_CONSENT_REQUIRED_MESSAGE,
@@ -24,10 +25,13 @@ function BiometricConsentCheckbox({
   checked,
   onChange,
   disabled,
+  variasPersonas = false,
 }: {
   checked: boolean;
   onChange: (value: boolean) => void;
   disabled?: boolean;
+  /** La foto puede mostrar a varias personas: quien la sube responde por el permiso de todas. */
+  variasPersonas?: boolean;
 }) {
   return (
     <label className="flex items-start gap-3 rounded-xl border border-slate-200 bg-slate-50 p-3 text-left text-sm text-slate-700 cursor-pointer">
@@ -40,7 +44,9 @@ function BiometricConsentCheckbox({
         data-testid="biometric-consent-checkbox"
       />
       <span>
-        Acepto que mi selfie se use sólo para buscar mis fotos en este álbum, según el{" "}
+        {variasPersonas
+          ? "Si en la foto hay otras personas, tengo su permiso o soy responsable de los menores. Acepto que se use sólo para buscar en este álbum las fotos de quienes aparecen, según el"
+          : "Acepto que mi selfie se use sólo para buscar mis fotos en este álbum, según el"}{" "}
         <a href="/consentimiento-biometrico" target="_blank" rel="noopener noreferrer" className="underline font-medium">
           Consentimiento biométrico
         </a>{" "}
@@ -85,7 +91,7 @@ export default function HiddenAlbumVerificationGate({
   afterVerifyHref?: string;
   /** Álbum con descuentos por cantidad: el título invita a ver las promociones, sin mostrar precios. */
   invitarPorPromociones?: boolean;
-  /** Ofrecer «Subir una foto guardada» además de la cámara. */
+  /** Ofrecer «Subir una foto guardada» además de la cámara, y buscar a varias personas con una foto. */
   permitirSubirFoto?: boolean;
 }) {
   const titulo = invitarPorPromociones ? "Encontrá tus fotos y accedé a las promociones" : "Galería con fotos ocultas";
@@ -328,6 +334,7 @@ export default function HiddenAlbumVerificationGate({
         albumId={albumId}
         selfie={selfieFile}
         procesando={avisame.procesando}
+        variasPersonas={permitirSubirFoto}
         accentColor={accentColor}
         onVerAlbum={avisame.puedeVerAlbum ? irALasFotos : undefined}
         borrarSelfie={
@@ -422,6 +429,12 @@ export default function HiddenAlbumVerificationGate({
             <p>
               El reconocimiento facial compara tu selfie con las fotos del evento y te muestra solo las que coinciden con tu rostro.
             </p>
+            {permitirSubirFoto ? (
+              <p>
+                <strong>¿Son varios?</strong> Sáquense la selfie juntos, hasta {MAX_PERSONAS_POR_FOTO} personas: vas a ver
+                las fotos donde aparezca cualquiera, solos o juntos.
+              </p>
+            ) : null}
           </div>
 
           {qrDeLaComputadora ? (
@@ -439,6 +452,7 @@ export default function HiddenAlbumVerificationGate({
                 if (v) setError(null);
               }}
               disabled={submitting}
+              variasPersonas={permitirSubirFoto}
             />
             <input
               ref={inputRef}
@@ -474,7 +488,7 @@ export default function HiddenAlbumVerificationGate({
                   <img
                     src={selfiePreview}
                     alt="Tu selfie"
-                    className="w-full h-full object-cover"
+                    className={`w-full h-full ${permitirSubirFoto ? "object-contain" : "object-cover"}`}
                   />
                   <button
                     type="button"
@@ -524,7 +538,7 @@ export default function HiddenAlbumVerificationGate({
                   Subir una foto guardada
                 </Button>
                 <p className="text-xs text-slate-500">
-                  Tiene que verse una sola cara, de frente. Usá una foto tuya o de alguien de tu familia.
+                  Pueden verse hasta {MAX_PERSONAS_POR_FOTO} personas, de frente. Usá una foto tuya o de tu familia.
                 </p>
               </div>
             ) : null}

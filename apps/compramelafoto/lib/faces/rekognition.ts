@@ -12,6 +12,7 @@ import {
 import { facesConfirmedGone, facesToDoubleCheck } from "@/lib/album-cleanup/purge-rules";
 import { prepareRekognitionImageBytes } from "./rekognition-image";
 import { normalizeFaceSearchLimits, type FaceSearchLimits } from "./face-search-limits";
+import type { CajaDeCara } from "./varias-caras";
 
 type FaceIndexResult = {
   rekognitionFaceId: string;
@@ -117,10 +118,12 @@ export async function indexFaces(params: {
 }
 
 /**
- * Cuenta cuántas caras hay en la imagen (sin usar colección).
- * Útil para validar selfie: 0 = NO_FACE, >1 = MULTIPLE_FACES, 1 = OK.
+ * Ubica las caras de la imagen (sin usar colección). Devuelve también la imagen ya enderezada
+ * sobre la que se midieron: los recortes tienen que salir de ésa, no del archivo original.
  */
-export async function detectFaceCount(imageBytes: Uint8Array): Promise<number> {
+export async function detectFaceBoxes(
+  imageBytes: Uint8Array
+): Promise<{ imagen: Uint8Array; cajas: CajaDeCara[] }> {
   const rekognition = getRekognitionClient();
   const safeBytes = await prepareRekognitionImageBytes(imageBytes, "detect");
   const response = await rekognition.send(
@@ -129,7 +132,13 @@ export async function detectFaceCount(imageBytes: Uint8Array): Promise<number> {
       Attributes: [],
     })
   );
-  return response.FaceDetails?.length ?? 0;
+  const cajas = (response.FaceDetails ?? []).map((f) => ({
+    left: f.BoundingBox?.Left ?? 0,
+    top: f.BoundingBox?.Top ?? 0,
+    width: f.BoundingBox?.Width ?? 0,
+    height: f.BoundingBox?.Height ?? 0,
+  }));
+  return { imagen: safeBytes, cajas };
 }
 
 export async function searchFacesByImage(

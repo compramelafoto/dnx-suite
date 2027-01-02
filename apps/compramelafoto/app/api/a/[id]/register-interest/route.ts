@@ -165,8 +165,9 @@ export async function POST(
         const faceResults = await indexFaces({
           imageBytes: new Uint8Array(selfieBuffer),
           externalImageId,
-          // En la fiesta siempre hay gente atrás: sólo se guarda la cara más grande, la de quien se registra.
-          ...(fiestaGratis ? { maxFaces: 1 } : {}),
+          // Sólo la cara más grande, la de quien se registra: el aviso sigue una sola, y las demás
+          // (gente de atrás, o la familia en Playa) quedarían guardadas sin nadie que las borre.
+          maxFaces: 1,
         });
 
         const firstFace = faceResults[0];
