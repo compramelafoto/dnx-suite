@@ -10,6 +10,7 @@ import { aCentavos } from "../../pedidos/plan-cuotas";
 import { cambiarBotones, tokenAgentes } from "../canal";
 import { TEXTO_YA_RESUELTA } from "../catalogo";
 import { AVISO_SIN_TELEFONO, textoParaEnviar } from "./mensaje";
+import { motivoDescarteValido } from "./motivos";
 import { contextoDeCobranza, destinoDeCobranzas, mandarCobranza, plantillasAprobadas, type DepsCobranzas } from "./preparar";
 import { redactorDeCobranzas } from "./redactor";
 
@@ -65,11 +66,11 @@ const si = (texto: string): ResultadoResolverCobranza => ({ ok: true, texto });
 export async function resolverCobranza(
   id: string,
   accion: "APROBAR" | "CORREGIR" | "DESCARTAR",
-  d: { userId: number | null; pedido?: string },
+  d: { userId: number | null; pedido?: string; motivoId?: string },
   deps: DepsResolverCobranza = {},
 ): Promise<ResultadoResolverCobranza> {
   const ahora = (deps.ahora ?? (() => new Date()))();
-  if (accion === "DESCARTAR") return descartar(id, d.userId, ahora);
+  if (accion === "DESCARTAR") return descartar(id, d.userId, ahora, motivoDescarteValido(d.motivoId));
   const ctx = await contextoDeCobranza(id, ahora);
   if (!ctx) return no(TEXTOS_COBRANZA.noExiste);
   if (ctx.fila.estado !== "PENDIENTE") return no(TEXTO_YA_RESUELTA);
@@ -81,10 +82,14 @@ export async function resolverCobranza(
   return accion === "APROBAR" ? aprobar(ctx, d.userId, deps, ahora) : corregir(ctx, d.pedido ?? "", deps);
 }
 
-async function descartar(id: string, userId: number | null, ahora: Date): Promise<ResultadoResolverCobranza> {
+/** Desde Telegram no hay motivo (null); desde «Mi día», el elegido. */
+async function descartar(id: string, userId: number | null, ahora: Date, motivo: string | null): Promise<ResultadoResolverCobranza> {
   const f = await prisma.fotofficeCobranza.findUnique({ where: { id }, select: { estado: true } });
   if (!f) return no(TEXTOS_COBRANZA.noExiste);
-  const r = await prisma.fotofficeCobranza.updateMany({ where: { id, estado: "PENDIENTE" }, data: { estado: "DESCARTADA", resueltaEn: ahora, resueltaPor: userId } });
+  const r = await prisma.fotofficeCobranza.updateMany({
+    where: { id, estado: "PENDIENTE" },
+    data: { estado: "DESCARTADA", resueltaEn: ahora, resueltaPor: userId, motivoDescarte: motivo },
+  });
   return r.count === 0 ? no(TEXTO_YA_RESUELTA) : si(TEXTOS_COBRANZA.descartado);
 }
 

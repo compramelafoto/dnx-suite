@@ -31922,6 +31922,8 @@ model FotofficeCobranza {
   resueltaPor         Int?
   /// Cuándo se le avisó a Daniel; null si no hizo falta o todavía no.
   avisoDaniel         DateTime?
+  /// Por qué se descartó (`MOTIVOS_DESCARTE_COBRANZA`); null si no se descartó o fue desde Telegram.
+  motivoDescarte      String?
 
   workspace Workspace       @relation(fields: [workspaceId], references: [id], onDelete: Cascade)
   pedido    FotofficePedido @relation(fields: [pedidoId], references: [id], onDelete: Cascade)

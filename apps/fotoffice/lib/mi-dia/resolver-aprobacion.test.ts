@@ -333,6 +333,8 @@ describe("resolverAprobacion: Cobranzas", () => {
     expect(cobranza).toHaveBeenCalledWith("cob1", "APROBAR", { userId: CAMI, pedido: undefined });
     await resolver({ ...pedir, accion: "CORREGIR", pedido: "más corto" }, CAMI, { cobranza });
     expect(cobranza).toHaveBeenLastCalledWith("cob1", "CORREGIR", { userId: CAMI, pedido: "más corto" }, { destino: expect.any(Function) });
+    await resolver({ ...pedir, accion: "DESCARTAR", motivoId: "YA_PAGO" }, CAMI, { cobranza });
+    expect(cobranza).toHaveBeenLastCalledWith("cob1", "DESCARTAR", { userId: CAMI, pedido: undefined, motivoId: "YA_PAGO" });
   });
 
   it("Sabi no puede resolver el reclamo de Cami", async () => {

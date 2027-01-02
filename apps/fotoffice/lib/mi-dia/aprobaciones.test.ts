@@ -277,6 +277,8 @@ describe("aprobacionesDe: Cobranzas", () => {
     // Sin chat de WhatsApp la ventana está cerrada: sale la plantilla de Meta.
     expect(items[0]!.contenido).toMatch(/^Plantilla de Meta «recordatorio_cuota» con estos datos:\nNombre: Ana\n/);
     expect(items[0]!.contenido).toContain("Saldo: $150.000");
+    // Para descartar se elige el motivo.
+    expect(items[0]!.motivos?.map((m) => m.id)).toEqual(["YA_PAGO", "PAGA_AL_RETIRAR", "OTRO_ACUERDO", "NO_CORRESPONDE", "OTRO"]);
     expect(await ids(SABI)).toEqual([]);
   });
 
