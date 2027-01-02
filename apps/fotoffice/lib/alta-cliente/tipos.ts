@@ -54,6 +54,8 @@ export type Cuestionario = {
   clave: string;
   titulo: string;
   bienvenida: string;
+  /** Qué se dice al enviar, si no se está armando un espacio en FOTOFFICE. */
+  despedida?: string;
   secciones: Seccion[];
 };
 
