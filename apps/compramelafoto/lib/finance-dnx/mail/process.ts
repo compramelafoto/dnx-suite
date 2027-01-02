@@ -4,6 +4,8 @@ import { readMail, type ParsedDoc } from "./readers";
 /** Motivo de los formatos desconocidos: esos mails no se reprocesan en cada corrida. */
 export const UNKNOWN_FORMAT = "No se reconoce el formato de este mail";
 
+const LOOKS_LIKE_RECEIPT = /receipt|recibo|invoice|factura/i;
+
 /** Pagos fallidos más viejos que esto son historial: se cargan pero no se avisan. */
 const ALERT_WINDOW_MS = 7 * 86_400_000;
 
@@ -113,7 +115,15 @@ async function processOne(
   const recent = now.getTime() - mail.receivedAt.getTime() <= ALERT_WINDOW_MS;
 
   if (read === null) {
-    await ports.markMessage(mail.id, { status: "PARA_REVISAR", reviewReason: `${UNKNOWN_FORMAT}: cargalo a mano si es un cobro.` });
+    // Si un proveedor cambia el formato de sus recibos, los gastos dejan de cargarse: que no pase en silencio.
+    let alertedAt = mail.alertedAt;
+    if (
+      recent && !alertedAt && LOOKS_LIKE_RECEIPT.test(mail.subject) &&
+      (await ports.notify(`Finanzas DNX: llegó un recibo de ${mail.vendorKey} que no se pudo leer. Hay que cargarlo a mano.`))
+    ) {
+      alertedAt = now;
+    }
+    await ports.markMessage(mail.id, { status: "PARA_REVISAR", reviewReason: `${UNKNOWN_FORMAT}: cargalo a mano si es un cobro.`, alertedAt });
     totals.review++;
     return;
   }

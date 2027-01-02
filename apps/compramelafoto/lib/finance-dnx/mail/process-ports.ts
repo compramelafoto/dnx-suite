@@ -13,6 +13,10 @@ import { readMail } from "./readers";
 /** Mails procesados por corrida: el resto sigue en la próxima. */
 const BATCH = 300;
 
+const PENDING_SELECT = {
+  id: true, vendorKey: true, fromAddress: true, subject: true, bodyText: true, receivedAt: true, alertedAt: true,
+} as const;
+
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
@@ -200,9 +204,17 @@ export async function processPendingMail(opts: { deadlineMs: number; now?: Date 
     },
     orderBy: { receivedAt: "asc" },
     take: BATCH,
-    select: { id: true, vendorKey: true, fromAddress: true, subject: true, bodyText: true, receivedAt: true, alertedAt: true },
+    select: PENDING_SELECT,
   });
-  const mails: PendingMail[] = rows.map((r) => ({ ...r, vendorKey: r.vendorKey as string }));
+  // Los de formato desconocido se vuelven a cargar solos cuando un lector nuevo ya los entiende.
+  const unknown = await prisma.expenseMailMessage.findMany({
+    where: { status: "PARA_REVISAR", vendorKey: { not: null }, reviewReason: { startsWith: UNKNOWN_FORMAT } },
+    orderBy: { receivedAt: "desc" },
+    take: BATCH,
+    select: PENDING_SELECT,
+  });
+  const readable = unknown.filter((r) => readMail(r.vendorKey as string, r) !== null);
+  const mails: PendingMail[] = [...rows, ...readable].map((r) => ({ ...r, vendorKey: r.vendorKey as string }));
   const totals = await processMessages(mails, prismaProcessPorts(fxFor), now, { deadlineMs: opts.deadlineMs });
   const fixed = Date.now() < opts.deadlineMs ? await applyFixedCharges(fxFor, now) : 0;
   return { ...totals, fixed };

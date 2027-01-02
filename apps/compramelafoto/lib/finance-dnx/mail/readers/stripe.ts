@@ -7,13 +7,16 @@ const MONEY = "\\$([\\d,]+\\.\\d{2})";
 /**
  * Recibos y reembolsos de Stripe (Anthropic, Resend, ElevenLabs, Cursor, AfterShoot, Vercel).
  * El texto lo arma Stripe igual para todos: "Receipt from X $45.00 Paid October 8, 2026 … Invoice number …".
+ * Desde el 20/10/2026 escribe "Paid on October 20, 2026 with - 9325" y ya no trae el número de
+ * factura: ahí se usa el de recibo ("Receipt #2711-6649-5862"), que también es único.
  */
 export function readStripe(vendorKey: string, mail: MailInput): ReadResult {
   const text = mail.bodyText.replace(/\s+/g, " ");
-  const invoiceNumber = text.match(/Invoice number ([A-Z0-9][A-Z0-9-]+)/)?.[1] ?? null;
+  const invoiceNumber =
+    text.match(/Invoice number ([A-Z0-9][A-Z0-9-]+)/)?.[1] ?? text.match(/Receipt (?:#|number )(\d[\d-]+\d)/)?.[1] ?? null;
   const override = vendorKey === "anthropic" && /\bAPI\b/.test(text) ? "anthropic-api" : null;
 
-  const receipt = text.match(new RegExp(`Receipt from .+? ${MONEY} Paid ${DATE}`));
+  const receipt = text.match(new RegExp(`Receipt from .+? ${MONEY} Paid (?:on )?${DATE}`));
   if (receipt) {
     const amount = parseAmount(receipt[1]);
     const paidAt = parseEnglishDate(receipt[2]);

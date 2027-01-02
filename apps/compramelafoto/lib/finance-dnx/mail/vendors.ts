@@ -28,7 +28,7 @@ const ANTHROPIC_API_HINT = /\b(api|credits?|cr[eé]dito)\b/i;
 
 // El orden importa: la primera coincidencia gana (anthropic-api antes que anthropic).
 export const MAIL_VENDORS: readonly MailVendor[] = [
-  { key: "aws", account: CLF, senders: ["payment@aws.com"] },
+  { key: "aws", account: CLF, senders: ["payment@aws.com", "invoicing@aws.com"] },
   { key: "cloudflare", account: CLF, senders: ["cloudflare.com"] },
   { key: "anthropic-api", account: DNX, senders: [ANTHROPIC], subjectHint: ANTHROPIC_API_HINT },
   { key: "anthropic", account: DNX, senders: [ANTHROPIC] },
