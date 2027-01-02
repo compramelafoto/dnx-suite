@@ -4,6 +4,7 @@ import { agendaEncendida, crearCitasDelPedido } from "@/lib/agenda/crear";
 import { validarItem, type ItemPresupuesto } from "@/lib/presupuestos/constantes";
 import { crearProyectosDelPedido, proyectosEncendidos } from "@/lib/proyectos/crear";
 import { MENSAJE_INSUMO_NO_SE_VENDE, esVendible } from "@/lib/sales/vendible";
+import { embalajeDescontado } from "@/lib/stock/embalaje-servidor";
 import { MENSAJES_PEDIDO, puedeGestionarPedidos, type CtxPedidos } from "./acceso";
 import { ajustarTotales, hayLugarParaOtroItem } from "./cargos-puro";
 import { esEstadoPedido, OPCIONES_TRANSACCION_PEDIDO } from "./constantes";
@@ -164,7 +165,18 @@ export async function agregarItemAlPedido(ctx: CtxPedidos, datos: DatosAgregarIt
       const lineas = !conRegla && item.productId !== null && apartaUnidad
         ? [{ itemId: item.id, productId: item.productId, variantId: null, cantidad: item.cantidad }]
         : [];
-      await apartarStock(tx, { workspaceId, pedidoId: p.id, items: [item], lineas, createdByUserId: ctx.userId });
+      // El embalaje es de todo el pedido: si ya tiene uno descontado, un renglón agregado no suma otro
+      // sobre (se corrige a mano en «Embalaje»). Si todavía no tiene (sólo digitales o una sesión),
+      // lo calcula el sistema: un sobre para el cliente que se lleva copias.
+      const conEmbalaje = (await embalajeDescontado(tx, { workspaceId, sourceModule: "pedidos", sourceRef: p.id })).size > 0;
+      await apartarStock(tx, {
+        workspaceId,
+        pedidoId: p.id,
+        items: [item],
+        lineas,
+        createdByUserId: ctx.userId,
+        embalaje: conEmbalaje ? { modo: "ninguno" } : { modo: "auto" },
+      });
       await crearCuentasDelPedido(tx, { workspaceId, pedidoId: p.id, items: [item], fechaEvento: p.eventDate, createdByUserId: ctx.userId });
 
       const soloElNuevo = itemsParaElAgregado(items, indice);

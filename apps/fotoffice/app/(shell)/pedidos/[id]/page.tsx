@@ -37,6 +37,8 @@ import { CLIENTS_MODULE_KEY } from "@/lib/clients/constants";
 import { etiquetaDeUsuario } from "@/lib/listado/acceso";
 import { claseDeColorEtiqueta, fechaHoraBA } from "@/lib/ficha/formato";
 import { puedeGestionarPedidos } from "@/lib/pedidos/acceso";
+import { EmbalajeDelPedido } from "@/components/pedidos/embalaje-del-pedido";
+import { leerEmbalajeDe } from "@/lib/stock/embalaje-servidor";
 import { normalizarRol } from "@/lib/access/roles";
 import { equipoDelWorkspace } from "@/lib/comisiones/servidor";
 import { leerChecklist } from "@/lib/pedidos/checklist";
@@ -158,6 +160,7 @@ export default async function PedidoPage({
     : [null, null, null];
   const vendedores = equipoVendedor && (modoEventos === "DISPONIBLES" || vendedorActual !== null) ? equipoVendedor : null;
   const cancelado = detalle.estado === "CANCELADO";
+  const embalaje = await leerEmbalajeDe(workspace.id, { sourceModule: "pedidos", sourceRef: detalle.id }, prisma);
   // «Agregar producto» y «Editar» renglones: el catálogo (sin costos) sólo para quien gestiona y si el pedido sigue vivo.
   const catalogoEdicion = gestiona && !cancelado ? await catalogoParaEditor(workspace.id) : null;
   const hoy = diaEnBuenosAires(new Date());
@@ -621,6 +624,12 @@ export default async function PedidoPage({
           <Bloque id="checklist" titulo="Checklist" vacio={tareasVista.length === 0} detalle="Sin tareas">
             <ChecklistDelPedido pedidoId={detalle.id} tareas={tareasVista} plantillas={checklist?.plantillas ?? []} puedeEditar={gestiona && !cancelado} />
           </Bloque>
+
+          {embalaje.opciones.length > 0 || embalaje.actual.length > 0 ? (
+            <Bloque id="embalaje" titulo="Embalaje" vacio={embalaje.actual.length === 0} detalle="Sin embalaje">
+              <EmbalajeDelPedido pedidoId={detalle.id} actual={embalaje.actual} opciones={embalaje.opciones} puedeEditar={gestiona && !cancelado} />
+            </Bloque>
+          ) : null}
 
           {contratantes ? (
             <Bloque id="contratantes" titulo="Contratantes" vacio={contratantes.length === 0} detalle="Sin contratantes">
