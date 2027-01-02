@@ -17,7 +17,9 @@ export async function cargarFicha(ticketId: number, now: Date) {
   if (!ticket) return null;
   const [notas, acciones, historia] = await Promise.all([
     prisma.supportMessage.findMany({
-      where: { ticketId, isInternal: true, NOT: { origen: "SISTEMA" } },
+      // Las notas del bot se guardan sin origen: hay que pedir null aparte, porque en SQL «distinto de SISTEMA» descarta los null.
+      // Sólo queda afuera la reserva provisoria de una respuesta en curso (SISTEMA).
+      where: { ticketId, isInternal: true, OR: [{ origen: null }, { origen: { not: "SISTEMA" } }] },
       orderBy: { createdAt: "asc" },
       select: { message: true, authorName: true, createdAt: true },
     }),
