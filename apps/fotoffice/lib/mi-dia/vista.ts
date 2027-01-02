@@ -87,7 +87,7 @@ export type ItemAprobacion = {
   via?: ViaSeguimiento;
   /** Sólo Seguimiento: el presupuesto venció (aprobar lo renueva). */
   presupuestoVencido?: boolean;
-  /** Sólo el paso 3 de Seguimiento: los motivos de pérdida activos del espacio. */
+  /** El paso 3 de Seguimiento: los motivos de pérdida activos del espacio. Cobranzas: los motivos para descartar. */
   motivos?: { id: string; nombre: string }[];
 };
 

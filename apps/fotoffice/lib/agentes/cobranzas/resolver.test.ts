@@ -421,5 +421,20 @@ describe("resolverCobranza: corregir y descartar", () => {
     expect(await resolverCobranza("c1", "DESCARTAR", { userId: CAMI }, deps())).toEqual({ ok: true, texto: TEXTOS_COBRANZA.descartado });
     sinEnvios();
     expect(fila()).toMatchObject({ estado: "DESCARTADA", resueltaPor: CAMI, resueltaEn: AHORA });
+    expect(fila().motivoDescarte ?? null).toBeNull();
+  });
+
+  it("descartar con motivo: queda anotado; un motivo que no está en la lista no se guarda", async () => {
+    cobranza();
+    chat(2);
+    expect(await resolverCobranza("c1", "DESCARTAR", { userId: CAMI, motivoId: "PAGA_AL_RETIRAR" }, deps())).toEqual({ ok: true, texto: TEXTOS_COBRANZA.descartado });
+    expect(fila()).toMatchObject({ estado: "DESCARTADA", motivoDescarte: "PAGA_AL_RETIRAR" });
+  });
+
+  it("un motivo inventado se guarda como null", async () => {
+    cobranza();
+    chat(2);
+    await resolverCobranza("c1", "DESCARTAR", { userId: CAMI, motivoId: "CUALQUIERA" }, deps());
+    expect(fila()).toMatchObject({ estado: "DESCARTADA", motivoDescarte: null });
   });
 });

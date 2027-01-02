@@ -368,6 +368,8 @@ function Aprobacion({ item, onAviso }: { item: ItemAprobacion; onAviso: (a: Avis
   const [corrigiendo, setCorrigiendo] = useState(false);
   const [pedido, setPedido] = useState("");
   const [motivoId, setMotivoId] = useState("");
+  // En un reclamo de cuota, descartar pide el motivo (para ver qué reclamos sobran).
+  const [descartando, setDescartando] = useState(false);
   const esRespuesta = item.tipo === "RESPUESTA";
   const esCobranza = item.tipo === "COBRANZA";
   const esSeguimiento = item.tipo === "SEGUIMIENTO";
@@ -401,7 +403,7 @@ function Aprobacion({ item, onAviso }: { item: ItemAprobacion; onAviso: (a: Avis
           id: item.id,
           accion,
           ...(accion === "CORREGIR" ? { pedido } : {}),
-          ...(accion === "PERDIDA" ? { motivoId } : {}),
+          ...(accion === "PERDIDA" || (accion === "DESCARTAR" && esCobranza) ? { motivoId } : {}),
         });
         onAviso({ ok: r.ok, texto: r.texto, abrir: r.abrir, copiar: r.copiar });
         if (r.ok) {
@@ -448,10 +450,38 @@ function Aprobacion({ item, onAviso }: { item: ItemAprobacion; onAviso: (a: Avis
             Corregir
           </button>
         ) : null}
-        <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={pendiente} onClick={() => resolver("DESCARTAR")}>
+        <button
+          type="button"
+          className="fo-btn fo-btn-secondary text-sm"
+          disabled={pendiente}
+          aria-expanded={esCobranza ? descartando : undefined}
+          onClick={() => (esCobranza ? setDescartando((v) => !v) : resolver("DESCARTAR"))}
+        >
           {esRespuesta ? "Lo contesto yo" : "Descartar"}
         </button>
       </div>
+      {esCobranza && descartando ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <select
+            className="rounded-[var(--fo-radius-sm)] border border-[var(--fo-border)] bg-[var(--fo-surface)] p-2 text-sm text-[var(--fo-text)]"
+            value={motivoId}
+            required
+            disabled={pendiente}
+            aria-label={`Por qué se descarta: ${item.titulo}`}
+            onChange={(e) => setMotivoId(e.target.value)}
+          >
+            <option value="">¿Por qué no va?</option>
+            {item.motivos?.map((m) => (
+              <option key={m.id} value={m.id}>
+                {m.nombre}
+              </option>
+            ))}
+          </select>
+          <button type="button" className="fo-btn fo-btn-secondary text-sm" disabled={pendiente || !motivoId} onClick={() => resolver("DESCARTAR")}>
+            Descartar el reclamo
+          </button>
+        </div>
+      ) : null}
       {preguntaPerdida ? (
         <div className="flex flex-wrap items-center gap-2">
           <select

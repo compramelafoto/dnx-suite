@@ -28,7 +28,7 @@ export type PedidoAprobacion = {
   /** `POSPONER` y `PERDIDA` sólo existen para Seguimiento (paso 3). */
   accion: "APROBAR" | "CORREGIR" | "DESCARTAR" | "POSPONER" | "PERDIDA";
   pedido?: string;
-  /** El motivo de pérdida elegido (`PERDIDA`). */
+  /** El motivo elegido: de pérdida (`PERDIDA` de Seguimiento) o de descarte (`DESCARTAR` de Cobranzas). */
   motivoId?: string;
 };
 
@@ -138,6 +138,7 @@ async function ejecutar(ctx: QuienAprueba, p: PedidoAprobacion, pedido: string, 
       return (deps.saludo ?? resolverSaludo)(id, accion, { userId, pedido: undefined });
     case "COBRANZA":
       if (accion === "CORREGIR") return (deps.cobranza ?? resolverCobranza)(id, accion, { userId, pedido }, { destino });
+      if (accion === "DESCARTAR") return (deps.cobranza ?? resolverCobranza)(id, accion, { userId, pedido: undefined, motivoId: p.motivoId });
       return (deps.cobranza ?? resolverCobranza)(id, accion, { userId, pedido: undefined });
   }
 }

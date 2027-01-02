@@ -118,6 +118,10 @@ type PedidoParaCobrar = {
   clientId: string;
   trabajo: string;
   fechaEvento: string | null;
+  /** Pedido de productos (mostrador o WhatsApp) sin fecha de retiro: se paga al retirar, no se reclama. */
+  alRetirar: boolean;
+  /** En un pedido de productos, la fecha de retiro: antes no se reclama. Null en los demás. */
+  noAntesDe: string | null;
   /** Todas las cuotas del pedido con su saldo en pesos (las de cargo marcadas). */
   cuotas: CuotaParaCobrar[];
 };
@@ -143,7 +147,7 @@ async function leerPedidos(workspaceId: string, ids: readonly string[]): Promise
   if (ids.length === 0) return mapa;
   const pedidos = await prisma.fotofficePedido.findMany({
     where: { workspaceId, id: { in: [...ids] } },
-    select: { id: true, number: true, status: true, clientId: true, items: true, eventDate: true },
+    select: { id: true, number: true, status: true, clientId: true, items: true, eventDate: true, eventLabel: true },
   });
   if (pedidos.length === 0) return mapa;
   const pedidoIds = pedidos.map((p) => p.id);
@@ -179,6 +183,8 @@ async function leerPedidos(workspaceId: string, ids: readonly string[]): Promise
       clientId: p.clientId,
       trabajo: proyectoDe.get(p.id) ?? primerItem(p.items) ?? `Pedido N° ${p.number}`,
       fechaEvento: p.eventDate ? fechaDeBase(p.eventDate) : null,
+      alRetirar: esDeProductos(p.eventLabel) && !p.eventDate,
+      noAntesDe: esDeProductos(p.eventLabel) && p.eventDate ? fechaDeBase(p.eventDate) : null,
       cuotas: plan.cuotas.map((q) => ({
         id: q.id,
         dueDate: q.dueDate,
@@ -190,9 +196,18 @@ async function leerPedidos(workspaceId: string, ids: readonly string[]): Promise
   return mapa;
 }
 
-/** Las cuotas reclamables de un pedido hoy (ninguna si está cancelado). */
+/**
+ * Los rótulos que pone FOTOFFICE a los pedidos de productos (el Mostrador y el bot de WhatsApp):
+ * el saldo se cobra cuando el cliente retira, y la fecha del pedido es la de entrega.
+ */
+const ROTULOS_DE_PRODUCTOS = new Set(["Entrega", "Pedido por WhatsApp"]);
+function esDeProductos(eventLabel: string | null): boolean {
+  return eventLabel !== null && ROTULOS_DE_PRODUCTOS.has(eventLabel.trim());
+}
+
+/** Las cuotas reclamables de un pedido hoy (ninguna si está cancelado o se paga al retirar). */
 function reclamablesDe(p: PedidoParaCobrar | undefined, hoy: string): CuotaParaCobrar[] {
-  return !p || p.cancelado ? [] : cuotasReclamables(p.cuotas, hoy);
+  return !p || p.cancelado || p.alRetirar ? [] : cuotasReclamables(p.cuotas, hoy, p.noAntesDe);
 }
 
 /** Las últimas 10 correcciones pedidas a reclamos del espacio (la más nueva primero) y los últimos 3 textos enviados. */
@@ -492,8 +507,8 @@ export async function prepararCobranzas(workspaceId: string, ahora: Date, deps: 
   const candidatas: Omit<Propuesta, "ventanaAbierta" | "sinWhatsapp">[] = [];
   const avisos: { pedido: PedidoParaCobrar; cobranzaId: string }[] = [];
   for (const p of pedidos.values()) {
-    if (p.cancelado) continue;
-    const d = decidir(p.cuotas, historial.get(p.id) ?? [], hoy);
+    if (p.cancelado || p.alRetirar) continue;
+    const d = decidir(p.cuotas, historial.get(p.id) ?? [], hoy, p.noAntesDe);
     if (d.accion === "PROPONER") candidatas.push({ pedido: p, paso: d.paso, vencimientoBase: d.vencimientoBase, cuotaIds: d.cuotaIds, montoArs: d.montoArs });
     else if (d.accion === "AVISAR_DANIEL") avisos.push({ pedido: p, cobranzaId: d.cobranzaId });
   }

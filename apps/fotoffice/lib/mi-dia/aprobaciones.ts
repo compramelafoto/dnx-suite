@@ -1,4 +1,5 @@
 import "server-only";
+import { MOTIVOS_DESCARTE_COBRANZA } from "../agentes/cobranzas/motivos";
 import { prisma } from "@repo/db";
 import { responsableVigente } from "../agentes/canal";
 import { INFO_AGENTE, type Agente } from "../agentes/catalogo";
@@ -172,6 +173,7 @@ async function itemDeCobranza(id: string, ahora: Date): Promise<Pendiente | null
     enlace: null,
     // Sin WhatsApp el reclamo no se envía: se copia (y copiarlo cuenta como aprobarlo).
     ...(datos.via === "COPIAR" ? { copiar: contenido } : {}),
+    motivos: MOTIVOS_DESCARTE_COBRANZA.map((m) => ({ id: m.id, nombre: m.nombre })),
     creadaEn: fila.creadaEn,
     venceEn: fila.venceEn,
   };
