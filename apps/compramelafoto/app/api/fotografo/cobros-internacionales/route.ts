@@ -5,6 +5,7 @@ import {
   connectCollectionAccount,
   disconnectCollectionAccount,
   getCollectionState,
+  resolveProviderForAction,
 } from "@/lib/international/collection-account-service";
 
 export const runtime = "nodejs";
@@ -23,9 +24,9 @@ export async function GET() {
   try {
     const { response, user } = await authenticate();
     if (!user) return response;
-    const { access, account } = await getCollectionState(user.id);
+    const { access, accounts, hasPendingWompiPayments } = await getCollectionState(user.id);
     if (!access.available) return NextResponse.json({ available: false });
-    return NextResponse.json({ ...access, account });
+    return NextResponse.json({ ...access, accounts, hasPendingWompiPayments });
   } catch {
     console.error("[cobros-internacionales] GET falló");
     return NextResponse.json({ error: "No pudimos cargar la cuenta. Probá de nuevo." }, { status: 500 });
@@ -53,11 +54,14 @@ export async function POST(req: Request) {
   }
 }
 
-export async function DELETE() {
+export async function DELETE(req: Request) {
   try {
     const { response, user } = await authenticate();
     if (!user) return response;
-    const result = await disconnectCollectionAccount(user.id);
+    const requested = new URL(req.url).searchParams.get("provider");
+    const provider = await resolveProviderForAction(user.id, requested);
+    if (!provider) return NextResponse.json({ error: "Indica qué cuenta desconectar." }, { status: 400 });
+    const result = await disconnectCollectionAccount(user.id, provider);
     if ("error" in result) return NextResponse.json({ error: result.error }, { status: result.status });
     return NextResponse.json({ ok: true });
   } catch {

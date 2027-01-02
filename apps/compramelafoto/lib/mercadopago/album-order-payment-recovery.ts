@@ -9,6 +9,13 @@ import { bloqueaCheckoutPro } from "@/lib/split-1n-piloto/snapshot";
 import type { AuthUser } from "@/lib/auth";
 import { normalizeEmail } from "@/lib/order-claims";
 import { ensureAlbumOrderMpPreference } from "@/lib/mercadopago/album-order-mp-preference";
+import { shouldUseIntlFlow, type IntlPaymentOption } from "@/lib/international/intl-order";
+import { intlPaymentOptionsForPhotographer } from "@/lib/international/intl-order-service";
+import {
+  autoSwitchIntlPaymentProviderIfUnavailable,
+  switchIntlPaymentProvider,
+  WOMPI_RETRY_BLOCKED_MESSAGE,
+} from "@/lib/international/intl-wompi-checkout";
 
 const SUPPORTED_ORIGINS: OrderOrigin[] = [
   OrderOrigin.STANDARD_CHECKOUT,
@@ -25,6 +32,10 @@ export type AlbumOrderFailureContext = {
   canRetry: boolean;
   backUrl: string;
   isPreventaPack: boolean;
+  /** Moneda del pedido (ARS o, en CLF internacional, la del álbum). */
+  currency: string;
+  /** CLF internacional: medios con los que puede reintentar (Wompi primero). Con más de uno, elige. */
+  intlPaymentOptions?: IntlPaymentOption[];
 };
 
 export function isAlbumOrderRecoveryScope(orderType: string | null | undefined): boolean {
@@ -87,7 +98,13 @@ export function albumOrderCanRetryPayment(order: {
   if (order.pricingSnapshot !== undefined && leerMarcaGrupo(order.pricingSnapshot)) return false;
   // Piloto Split 1:N: se reintenta desde /pagar, que ofrece el plan B sin riesgo de doble cobro.
   if (order.pricingSnapshot !== undefined && bloqueaCheckoutPro(order.pricingSnapshot)) return false;
-  if (order.checkoutPaymentSource !== CheckoutPaymentSource.MERCADO_PAGO) return false;
+  // Wompi (Colombia) también se reintenta: cada ida a pagar abre un intento nuevo, con freno de 30 min.
+  if (
+    order.checkoutPaymentSource !== CheckoutPaymentSource.MERCADO_PAGO &&
+    String(order.checkoutPaymentSource) !== "WOMPI"
+  ) {
+    return false;
+  }
   if (!SUPPORTED_ORIGINS.includes(order.origin)) return false;
   return order.status === "PENDING" || order.status === "FAILED";
 }
@@ -101,8 +118,9 @@ type LoadedAlbumOrder = {
   origin: OrderOrigin;
   buyerEmail: string;
   buyerUserId: number | null;
-  album: { title: string | null; publicSlug: string } | null;
+  album: { title: string | null; publicSlug: string; userId: number } | null;
   pricingSnapshot: unknown;
+  currency: string;
 };
 
 async function loadAlbumOrderForRecovery(orderId: number): Promise<LoadedAlbumOrder | null> {
@@ -118,10 +136,12 @@ async function loadAlbumOrderForRecovery(orderId: number): Promise<LoadedAlbumOr
       buyerEmail: true,
       buyerUserId: true,
       pricingSnapshot: true,
+      currency: true,
       album: {
         select: {
           title: true,
           publicSlug: true,
+          userId: true,
         },
       },
     },
@@ -161,6 +181,11 @@ export async function getAlbumOrderFailureContext(
   }
 
   const backUrl = buildAlbumOrderFailureBackUrl(order.origin, order.album?.publicSlug);
+  const canRetry = albumOrderCanRetryPayment(order);
+  const intlPaymentOptions =
+    canRetry && order.album && shouldUseIntlFlow(order.currency)
+      ? await intlPaymentOptionsForPhotographer(order.album.userId, order.currency)
+      : undefined;
 
   return {
     ok: true,
@@ -171,9 +196,11 @@ export async function getAlbumOrderFailureContext(
       albumTitle: order.album?.title ?? null,
       albumSlug: order.album?.publicSlug ?? null,
       orderStatus: order.status,
-      canRetry: albumOrderCanRetryPayment(order),
+      canRetry,
       backUrl,
       isPreventaPack: order.origin === OrderOrigin.PREVENTA_PACK,
+      currency: order.currency,
+      ...(intlPaymentOptions ? { intlPaymentOptions } : {}),
     },
   };
 }
@@ -182,7 +209,11 @@ export async function retryAlbumOrderPayment(
   orderId: number,
   authUser: AuthUser | null,
   buyerEmailInput?: string | null,
-  options?: { forceRegenerate?: boolean }
+  options?: {
+    forceRegenerate?: boolean;
+    /** CLF internacional: medio con el que el comprador quiere reintentar ("WOMPI_OWN" | "MERCADOPAGO_OWN"). */
+    provider?: string | null;
+  }
 ): Promise<
   | { ok: true; initPoint: string; reused: boolean }
   | { ok: false; httpStatus: number; error: string; code?: string; retryRequiresEmail?: boolean }
@@ -227,6 +258,35 @@ export async function retryAlbumOrderPayment(
           : "Este pedido no admite reintento de pago.",
       code,
     };
+  }
+
+  // Reintentar con otro medio (Wompi o Mercado Pago): se cambia el medio del pedido antes de armar el pago.
+  if (options?.provider && shouldUseIntlFlow(order.currency)) {
+    const provider = options.provider;
+    if (provider !== "WOMPI_OWN" && provider !== "MERCADOPAGO_OWN") {
+      return { ok: false, httpStatus: 400, error: "Elige cómo quieres pagar.", code: "NOT_AVAILABLE" };
+    }
+    const switched = await switchIntlPaymentProvider(orderId, provider);
+    if (!switched.ok) {
+      if (switched.code === "WOMPI_RETRY_BLOCKED") {
+        return { ok: false, httpStatus: 409, error: WOMPI_RETRY_BLOCKED_MESSAGE, code: switched.code };
+      }
+      if (switched.code === "ALREADY_PAID") {
+        return { ok: false, httpStatus: 409, error: "Este pedido ya fue pagado.", code: switched.code };
+      }
+      return {
+        ok: false,
+        httpStatus: 400,
+        error: "Ese medio de pago ya no está disponible. Elige otro.",
+        code: switched.code,
+      };
+    }
+  }
+
+  // Reintento sin elegir medio en un pedido internacional: si su medio ya no está disponible
+  // (p. ej. el fotógrafo desconectó Wompi) y queda uno solo, se pasa a ese en vez de «venta pausada».
+  if (!options?.provider && shouldUseIntlFlow(order.currency)) {
+    await autoSwitchIntlPaymentProviderIfUnavailable(orderId);
   }
 
   const pref = await ensureAlbumOrderMpPreference(orderId, {

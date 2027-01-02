@@ -56,6 +56,27 @@ describe("armarCorreoBienvenidaIntl", () => {
   });
 });
 
+describe("armarCorreoBienvenidaIntl con Wompi", () => {
+  const base = { saludo: "Hola:", bajaUrl: "https://www.compramelafoto.com/unsubscribe?token=abc" };
+  it("Colombia con Wompi encendido menciona Wompi y Nequi", () => {
+    const mail = armarCorreoBienvenidaIntl({ ...base, pais: "Colombia", moneda: "pesos colombianos", codigoPais: "CO", wompiHabilitado: true });
+    assert.match(mail.htmlBody, /Wompi/);
+    assert.match(mail.htmlBody, /Nequi/);
+    assert.match(mail.body, /Wompi/);
+    assert.match(mail.body, /Nequi/);
+  });
+  it("Colombia con Wompi apagado no lo menciona", () => {
+    const mail = armarCorreoBienvenidaIntl({ ...base, pais: "Colombia", moneda: "pesos colombianos", codigoPais: "CO", wompiHabilitado: false });
+    assert.doesNotMatch(mail.htmlBody, /Wompi|Nequi/);
+    assert.doesNotMatch(mail.body, /Wompi|Nequi/);
+  });
+  it("Perú nunca menciona Wompi, aunque esté encendido", () => {
+    const mail = armarCorreoBienvenidaIntl({ ...base, pais: "Perú", moneda: "soles", codigoPais: "PE", wompiHabilitado: true });
+    assert.doesNotMatch(mail.htmlBody, /Wompi|Nequi/);
+    assert.doesNotMatch(mail.body, /Wompi|Nequi/);
+  });
+});
+
 describe("ventanaBienvenida", () => {
   it("toma registros de hace entre 24 horas y 7 días", () => {
     const { desde, hasta } = ventanaBienvenida(AHORA);

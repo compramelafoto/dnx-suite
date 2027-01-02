@@ -1,6 +1,6 @@
 import { describe, it } from "node:test";
 import assert from "node:assert/strict";
-import { accessTokenHint, commissionExample, salesCovered } from "./intl-help";
+import { WOMPI_CONNECT_STEPS, accessTokenHint, commissionExample, salesCovered } from "./intl-help";
 
 describe("commissionExample", () => {
   it("suma el 15 % al precio y esa es la comisión que se descuenta", () => {
@@ -31,5 +31,17 @@ describe("accessTokenHint", () => {
   });
   it("avisa si no empieza con APP_USR-", () => {
     assert.match(accessTokenHint("hola") ?? "", /APP_USR-/);
+  });
+});
+
+describe("WOMPI_CONNECT_STEPS", () => {
+  const text = (s: { title: string; detail: string }) => `${s.title} ${s.detail}`;
+  it("tiene al menos 4 pasos con título y detalle", () => {
+    assert.ok(WOMPI_CONNECT_STEPS.length >= 4);
+    for (const s of WOMPI_CONNECT_STEPS) assert.ok(s.title && s.detail);
+  });
+  it("menciona «Independiente» y el secreto de integridad", () => {
+    assert.ok(WOMPI_CONNECT_STEPS.some((s) => text(s).includes("Independiente")));
+    assert.ok(WOMPI_CONNECT_STEPS.some((s) => text(s).includes("integridad")));
   });
 });

@@ -4,6 +4,7 @@ import HomeBanner, { type BannerSlide } from "@/components/HomeBanner";
 import IntlCoverGallery from "@/components/international/IntlCoverGallery";
 import Card from "@/components/ui/Card";
 import { SUPPORTED_COUNTRIES } from "@/lib/international/countries";
+import { isWompiEnabled } from "@/lib/international/flag";
 import {
   ADVANCE_GIFT_LIMIT,
   ADVANCE_USD_CENTS,
@@ -31,6 +32,12 @@ export const metadata: Metadata = {
 const SELLING_COUNTRIES = SUPPORTED_COUNTRIES.filter(
   (c) => c.provider === "MERCADOPAGO_OWN" && c.code !== "BR",
 );
+
+/**
+ * Página estática: la variable se lee al compilar (cambiarla exige un nuevo despliegue).
+ * Con Wompi encendido, Colombia se presenta con «Mercado Pago o Wompi».
+ */
+const WOMPI_ON = isWompiEnabled();
 
 const usd = (cents: number) => `US$ ${cents / 100}`;
 
@@ -78,6 +85,14 @@ const FAQ = [
     q: "¿Mis clientes tienen que registrarse?",
     a: "No. Entran a tu galería, eligen sus fotos y pagan con Mercado Pago como en cualquier tienda.",
   },
+  ...(WOMPI_ON
+    ? [
+        {
+          q: "¿Cómo cobro en Colombia?",
+          a: "Puedes conectar tu Mercado Pago, tu cuenta de Wompi o las dos. Con Wompi tus clientes pagan con Nequi, PSE, Bancolombia o tarjeta, y el dinero entra directo a tu cuenta. Si conectas las dos, tu cliente elige cómo pagar.",
+        },
+      ]
+    : []),
   {
     q: "¿Y si vivo en otro país?",
     a: "Por ahora se puede vender en los países de la lista. Estamos trabajando para sumar más.",
@@ -105,6 +120,11 @@ export default function InternacionalPage() {
             </p>
             <div>
               <p className="text-sm font-medium text-[#374151]">Elige tu país para crear tu cuenta gratis:</p>
+              {WOMPI_ON && (
+                <p className="mt-1 text-sm text-[#6b7280]">
+                  Colombia: Mercado Pago o Wompi (Nequi, PSE, Bancolombia), como prefieras cobrar.
+                </p>
+              )}
               <div className="mt-3 flex flex-wrap gap-3">
                 {SELLING_COUNTRIES.map((c) => (
                   <Link

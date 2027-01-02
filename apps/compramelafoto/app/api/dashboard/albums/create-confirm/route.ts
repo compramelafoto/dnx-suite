@@ -18,7 +18,7 @@ import {
   parseAlbumEventScheduleInput,
   validateAlbumEventSchedule,
 } from "@/lib/albums/album-event-datetime";
-import { MP_SETTINGS_URL, photographerHasMercadoPago } from "@/lib/international/own-mp-account";
+import { MP_SETTINGS_URL, missingCollectionMessage, photographerCanCollect } from "@/lib/international/own-mp-account";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -43,9 +43,9 @@ export async function POST(req: NextRequest) {
     }
 
     // Conexión de siempre o, fuera de Argentina, la cuenta propia de «Cobros internacionales».
-    if (!(await photographerHasMercadoPago(user.id))) {
+    if (!(await photographerCanCollect(user.id))) {
       return NextResponse.json(
-        { error: "Debés vincular tu cuenta de Mercado Pago para crear álbumes.", redirectUrl: MP_SETTINGS_URL },
+        { error: await missingCollectionMessage(user.id, "Debés vincular tu cuenta de Mercado Pago para crear álbumes."), redirectUrl: MP_SETTINGS_URL },
         { status: 403 }
       );
     }

@@ -26,6 +26,7 @@ export type FinancialProvider =
   | "MERCADOPAGO_PREFERENCES_LEGACY"
   | "STRIPE"
   | "PAYPAL"
+  | "WOMPI"
   | "TRANSFER"
   | "MANUAL"
   | "OTHER";

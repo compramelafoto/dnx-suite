@@ -38,6 +38,8 @@ export type BienvenidaDeps = {
   encolar: (mail: { to: string; subject: string; body: string; htmlBody: string; idempotencyKey: string }) => Promise<{ queued: boolean }>;
   baseUrl: string;
   habilitado: boolean;
+  /** CLF_INTL_WOMPI_ENABLED: si está encendido, el correo a Colombia habla de Wompi. */
+  wompiHabilitado?: boolean;
 };
 
 export type ResultadoBienvenida = { candidatos: number; encolados: number; fallidos: number };
@@ -71,6 +73,8 @@ export async function enviarBienvenidasIntl(
         saludo: saludoBienvenida(u.name),
         pais: pais.pais,
         moneda: pais.moneda,
+        codigoPais: u.countryCode,
+        wompiHabilitado: d.wompiHabilitado === true,
         bajaUrl: `${d.baseUrl}/unsubscribe?token=${encodeURIComponent(token)}`,
       });
       const res = await d.encolar({ to: u.email, ...mail, idempotencyKey: idempotenciaBienvenida(u.id) });
@@ -84,7 +88,7 @@ export async function enviarBienvenidasIntl(
 }
 
 async function defaultDeps(): Promise<BienvenidaDeps> {
-  const [{ prisma }, { queueEmail }, { ensureUnsubscribeToken }, { isInternationalEnabled }] = await Promise.all([
+  const [{ prisma }, { queueEmail }, { ensureUnsubscribeToken }, { isInternationalEnabled, isWompiEnabled }] = await Promise.all([
     import("@/lib/prisma"),
     import("@/lib/email-queue"),
     import("@/lib/email-marketing/unsubscribe-token"),
@@ -92,6 +96,7 @@ async function defaultDeps(): Promise<BienvenidaDeps> {
   ]);
   return {
     habilitado: isInternationalEnabled(),
+    wompiHabilitado: isWompiEnabled(),
     baseUrl: "https://www.compramelafoto.com",
     buscarCandidatos: (desde, hasta) =>
       prisma.user.findMany({

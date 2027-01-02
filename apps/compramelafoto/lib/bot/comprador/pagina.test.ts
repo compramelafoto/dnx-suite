@@ -19,6 +19,7 @@ describe("contextoDePagina", () => {
     ["/cliente/pack/345", { tipo: "mis_pedidos" }],
     ["/pago/failure?orderId=88&orderType=ALBUM_ORDER", { tipo: "pago", resultado: "failure", orderId: 88 }],
     ["/pago/pending", { tipo: "pago", resultado: "pending", orderId: null }],
+    ["/pago/wompi/retorno?orderId=77&id=1234-1700000000-11111", { tipo: "pago", resultado: "wompi", orderId: 77 }],
     ["/cliente/pedidos", { tipo: "mis_pedidos" }],
     ["/cliente/soporte", { tipo: "soporte" }],
     ["/cliente/recuperar-pack", { tipo: "recuperar_pack" }],
@@ -34,6 +35,7 @@ describe("contextoDePagina", () => {
     "/a/12/remover/abc",
     "/cliente/pack/corto",
     "/pago/otro",
+    "/pago/wompi/otra",
     "/caso",
     "/caso/corto",
     "/caso/abc/otra",
@@ -56,6 +58,7 @@ describe("contextoDePagina", () => {
     expect(pagePathSeguro({ tipo: "album", slug: "x" })).toBe("/album/x");
     expect(pagePathSeguro({ tipo: "album_id", albumId: 4, photoId: 9 })).toBe("/a/4");
     expect(pagePathSeguro({ tipo: "pago", resultado: "pending", orderId: 7 })).toBe("/pago/pending");
+    expect(pagePathSeguro({ tipo: "pago", resultado: "wompi", orderId: 7 })).toBe("/pago/wompi/retorno");
     expect(pagePathSeguro({ tipo: "mis_pedidos" })).toBe("/cliente/pedidos");
     expect(pagePathSeguro({ tipo: "soporte" })).toBe("/cliente/soporte");
     expect(pagePathSeguro({ tipo: "recuperar_pack" })).toBe("/cliente/recuperar-pack");

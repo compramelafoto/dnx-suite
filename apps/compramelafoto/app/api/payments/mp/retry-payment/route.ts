@@ -19,6 +19,8 @@ export async function POST(req: Request) {
     const orderType = typeof body.orderType === "string" ? body.orderType : "";
     const buyerEmail = typeof body.buyerEmail === "string" ? body.buyerEmail : undefined;
     const forceRegenerate = body.forceRegenerate === true;
+    // CLF internacional: medio elegido para reintentar (Wompi o Mercado Pago).
+    const provider = typeof body.provider === "string" ? body.provider : null;
 
     if (!Number.isFinite(orderId) || orderId <= 0) {
       return NextResponse.json({ error: "orderId inválido" }, { status: 400 });
@@ -37,6 +39,7 @@ export async function POST(req: Request) {
     const authUser = await getAuthUser();
     const result = await retryAlbumOrderPayment(orderId, authUser, buyerEmail, {
       forceRegenerate,
+      provider,
     });
 
     if (!result.ok) {

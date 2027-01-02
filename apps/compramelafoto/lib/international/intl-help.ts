@@ -53,6 +53,30 @@ export const PAYPAL_CONNECT_STEPS: HelpStep[] = [
   },
 ];
 
+/** Pasos para Wompi (Colombia). Los textos van con «tú». */
+export const WOMPI_CONNECT_STEPS: HelpStep[] = [
+  {
+    title: "Crea tu cuenta en Wompi",
+    detail:
+      "Entra a comercios.wompi.co y regístrate como «Independiente», con tu cédula y tu RUT. Usa tus propios datos: el dinero de tus ventas llegará a esta cuenta.",
+  },
+  {
+    title: "Activa tu comercio",
+    detail:
+      "Completa la verificación que te pide Wompi y vincula la cuenta bancaria o la cuenta Nequi donde quieres recibir tus ventas.",
+  },
+  {
+    title: "Copia tus llaves",
+    detail:
+      "En el menú «Desarrolladores» copia la llave pública (empieza con pub_prod_), la llave privada (prv_prod_) y el secreto de integridad (prod_integrity_). Usa las de producción, no las de pruebas.",
+  },
+  {
+    title: "Pégalas aquí y prueba la conexión",
+    detail:
+      "Pega las tres en los campos de abajo y toca «Guardar y probar conexión». Si salió bien, verás el nombre de tu comercio.",
+  },
+];
+
 /** Sugerencias para errores comunes al pegar el Access Token. `null` si no hay nada que decir. */
 export function accessTokenHint(raw: string): string | null {
   const t = raw.trim();

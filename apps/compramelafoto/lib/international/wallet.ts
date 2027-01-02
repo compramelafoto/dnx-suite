@@ -105,3 +105,31 @@ export function advanceGiftDecision(p: {
   if (p.giftedSoFar >= p.limit) return { gift: false, reason: "FULL" };
   return { gift: true, amountUsdCents: p.advanceDebtUsdCents };
 }
+
+/** Identidad del medio de cobro con la que se da el adelanto (una vez por cuenta real, no por usuario). */
+export type AdvanceIdentity = { provider: "mp" | "wompi"; id: string };
+
+/** Mercado Pago primero (como siempre); si no hay, la llave pública de Wompi. null: sin medio, no corresponde. */
+export function pickAdvanceIdentity(input: {
+  mpOwnAccountId: string | null;
+  mpOauthUserId: string | null;
+  wompiPublicKey: string | null;
+}): AdvanceIdentity | null {
+  const mp = input.mpOwnAccountId ?? input.mpOauthUserId;
+  if (mp) return { provider: "mp", id: mp };
+  if (input.wompiPublicKey) return { provider: "wompi", id: input.wompiPublicKey };
+  return null;
+}
+
+export function advanceExternalRef(identity: AdvanceIdentity): string {
+  return `advance:${identity.provider}:${identity.id}`;
+}
+
+/** Con un adelanto ya dado a esa cuenta: del mismo usuario es ALREADY, de otro usuario NOT_ELIGIBLE. */
+export function advanceOutcomeForExisting(
+  existing: { userId: number } | null,
+  userId: number,
+): "GRANT" | "ALREADY" | "NOT_ELIGIBLE" {
+  if (!existing) return "GRANT";
+  return existing.userId === userId ? "ALREADY" : "NOT_ELIGIBLE";
+}

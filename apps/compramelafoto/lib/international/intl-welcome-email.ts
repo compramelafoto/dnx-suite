@@ -56,17 +56,28 @@ export function armarCorreoBienvenidaIntl(p: {
   pais: string;
   moneda: string;
   bajaUrl: string;
+  /** País del fotógrafo (ISO). Con «CO» y `wompiHabilitado` el correo habla de Wompi. */
+  codigoPais?: string | null;
+  /** Se pasa explícito (no se lee del entorno acá) para que el armado sea determinista. */
+  wompiHabilitado?: boolean;
 }): { subject: string; body: string; htmlBody: string } {
   const { saludo, pais, moneda } = p;
+  const conWompi = p.wompiHabilitado === true && (p.codigoPais ?? "").trim().toUpperCase() === "CO";
+  const medioPlano = conWompi
+    ? "tu propia cuenta de Mercado Pago o de Wompi (Nequi, PSE, Bancolombia o tarjeta)"
+    : "tu propio Mercado Pago";
+  const paso1Plano = conWompi
+    ? "1. Conecta tu cuenta de cobro: Mercado Pago, Wompi (Nequi, PSE, Bancolombia o tarjeta) o las dos. Tu cliente elige cómo pagar y el dinero entra directo a tu cuenta."
+    : "1. Conecta tu Mercado Pago: creas una aplicación gratis en Mercado Pago y pegas tu «Access Token» en tu panel.";
   const pie = `Recibes este correo porque creaste tu cuenta de fotógrafo en ComprameLaFoto. Si no quieres recibir más, usa este enlace: <a href="${h(p.bajaUrl)}" style="color:#9a551d;">no recibir más correos</a>.`;
   const subject = `Ya puedes vender tus fotos en ${pais} con ComprameLaFoto`;
   const body = [
     saludo,
     "",
-    `Vi que acabas de crear tu cuenta, ¡te damos la bienvenida! ComprameLaFoto ya funciona en ${pais}: puedes vender tus fotos y videos desde ahí, cobrando en ${moneda} directo en tu propio Mercado Pago.`,
+    `Vi que acabas de crear tu cuenta, ¡te damos la bienvenida! ComprameLaFoto ya funciona en ${pais}: puedes vender tus fotos y videos desde ahí, cobrando en ${moneda} directo en ${medioPlano}.`,
     "",
     "Para empezar son tres pasos:",
-    "1. Conecta tu Mercado Pago: creas una aplicación gratis en Mercado Pago y pegas tu «Access Token» en tu panel.",
+    paso1Plano,
     `2. Crea tu álbum y pon el precio de tus fotos en ${moneda}.`,
     "3. Comparte el link.",
     "",
@@ -84,7 +95,7 @@ export function armarCorreoBienvenidaIntl(p: {
 <html lang="es"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>${h(subject)}</title></head>
 <body style="margin:0;padding:0;background:#efebe5;">
 <!--clf-email-layout-->
-<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#efebe5;">Cobras en ${h(moneda)}, directo en tu propio Mercado Pago. Te contamos cómo empezar.</div>
+<div style="display:none;max-height:0;overflow:hidden;opacity:0;color:#efebe5;">Cobras en ${h(moneda)}, directo en ${h(medioPlano)}. Te contamos cómo empezar.</div>
 <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#efebe5;">
 <tr><td align="center" style="padding:24px 12px;">
 <table role="presentation" width="600" cellpadding="0" cellspacing="0" border="0" style="width:100%;max-width:600px;background:#ffffff;border-radius:18px;overflow:hidden;font-family:Arial,Helvetica,sans-serif;color:#1f2430;">
@@ -96,7 +107,7 @@ export function armarCorreoBienvenidaIntl(p: {
   <tr><td style="padding:22px 32px 4px 32px;font-size:16px;line-height:1.6;color:#2b303b;">
     <p style="margin:0 0 14px 0;">${h(saludo)}</p>
     <p style="margin:0 0 14px 0;">Vi que acabas de crear tu cuenta, ¡te damos la bienvenida! Te escribo para contarte que <b>ComprameLaFoto ya funciona en ${h(pais)}</b>: puedes vender tus fotos y videos desde ahí.</p>
-    <p style="margin:0 0 14px 0;">Tus clientes pagan en ${h(moneda)} y el dinero entra directo en tu propia cuenta de Mercado Pago. No pasa por nosotros.</p>
+    <p style="margin:0 0 14px 0;">Tus clientes pagan en ${h(moneda)} y el dinero entra directo en tu propia cuenta${conWompi ? ", sea de Mercado Pago o de Wompi (con Nequi, PSE, Bancolombia o tarjeta)" : " de Mercado Pago"}. No pasa por nosotros.</p>
   </td></tr>
 
   <tr><td style="padding:12px 32px 6px 32px;font-size:16px;line-height:1.6;color:#2b303b;">
@@ -106,7 +117,9 @@ export function armarCorreoBienvenidaIntl(p: {
   <tr><td style="padding:0 32px 6px 32px;">
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0">
       <tr><td width="38" style="vertical-align:top;padding:0 0 12px 0;"><span style="display:inline-block;width:28px;height:28px;line-height:28px;text-align:center;border-radius:14px;background:#c27b3d;color:#ffffff;font-weight:bold;font-size:14px;">1</span></td>
-          <td style="vertical-align:top;padding:4px 0 12px 0;font-size:15px;line-height:1.45;color:#4a4f5c;"><b style="color:#1f2430;">Conecta tu Mercado Pago.</b> Creas una aplicación gratis en Mercado Pago y pegas tu «Access Token» en tu panel. Se hace una sola vez, lleva unos 10 minutos y la guía te muestra cada paso.</td></tr>
+          <td style="vertical-align:top;padding:4px 0 12px 0;font-size:15px;line-height:1.45;color:#4a4f5c;">${conWompi
+            ? `<b style="color:#1f2430;">Conecta tu cuenta de cobro.</b> Puedes conectar Mercado Pago, Wompi (para que tus clientes paguen con Nequi, PSE, Bancolombia o tarjeta) o las dos, y tu cliente elige cómo pagar. Se hace una sola vez y la guía te muestra cada paso.`
+            : `<b style="color:#1f2430;">Conecta tu Mercado Pago.</b> Creas una aplicación gratis en Mercado Pago y pegas tu «Access Token» en tu panel. Se hace una sola vez, lleva unos 10 minutos y la guía te muestra cada paso.`}</td></tr>
       <tr><td width="38" style="vertical-align:top;padding:0 0 12px 0;"><span style="display:inline-block;width:28px;height:28px;line-height:28px;text-align:center;border-radius:14px;background:#c27b3d;color:#ffffff;font-weight:bold;font-size:14px;">2</span></td>
           <td style="vertical-align:top;padding:4px 0 12px 0;font-size:15px;line-height:1.45;color:#4a4f5c;"><b style="color:#1f2430;">Crea tu álbum</b> y pon el precio de tus fotos en ${h(moneda)}.</td></tr>
       <tr><td width="38" style="vertical-align:top;padding:0 0 12px 0;"><span style="display:inline-block;width:28px;height:28px;line-height:28px;text-align:center;border-radius:14px;background:#c27b3d;color:#ffffff;font-weight:bold;font-size:14px;">3</span></td>
@@ -116,7 +129,7 @@ export function armarCorreoBienvenidaIntl(p: {
 
   <tr><td style="padding:8px 32px 8px 32px;">
     <table role="presentation" cellpadding="0" cellspacing="0" border="0"><tr><td style="background:#c27b3d;border-radius:10px;">
-      <a href="https://www.compramelafoto.com/fotografo/configuracion?tab=mercadopago&amp;utm_source=email&amp;utm_medium=email&amp;utm_campaign=clf-internacional-bienvenida-24h" style="display:inline-block;padding:16px 28px;font-size:17px;font-weight:bold;color:#ffffff;text-decoration:none;">Conectar mi Mercado Pago →</a>
+      <a href="https://www.compramelafoto.com/fotografo/configuracion?tab=mercadopago&amp;utm_source=email&amp;utm_medium=email&amp;utm_campaign=clf-internacional-bienvenida-24h" style="display:inline-block;padding:16px 28px;font-size:17px;font-weight:bold;color:#ffffff;text-decoration:none;">${conWompi ? "Conectar mi cuenta de cobro →" : "Conectar mi Mercado Pago →"}</a>
     </td></tr></table>
   </td></tr>
 
@@ -124,7 +137,7 @@ export function armarCorreoBienvenidaIntl(p: {
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="background:#f7f2ec;border-radius:12px;">
       <tr><td style="padding:16px 20px;font-size:15px;line-height:1.55;color:#4a4f5c;">
         <b style="color:#1f2430;">¿Cómo cobramos nosotros?</b><br>
-        El cliente paga tu precio más un 15 % de comisión, y tú recibes el total en tu Mercado Pago. Esa comisión se descuenta de un saldo en dólares que tienes en tu panel.<br><br>
+        El cliente paga tu precio más un 15 % de comisión, y tú recibes el total en ${conWompi ? "tu cuenta de cobro" : "tu Mercado Pago"}. Esa comisión se descuenta de un saldo en dólares que tienes en tu panel.<br><br>
         <b style="color:#1f2430;">Ejemplo:</b> tu foto vale 10 USD (en tu moneda, el equivalente). El cliente paga 11,50 USD, tú recibes los 11,50 y de tu saldo se descuentan 1,50 USD. <b style="color:#1f2430;">Tu precio queda entero para ti.</b>
       </td></tr>
     </table>
@@ -144,7 +157,7 @@ export function armarCorreoBienvenidaIntl(p: {
     <table role="presentation" width="100%" cellpadding="0" cellspacing="0" border="0" style="border:1px solid #eadfd3;border-radius:12px;">
       <tr><td style="padding:16px 20px;font-size:15px;line-height:1.55;color:#4a4f5c;">
         <b style="color:#1f2430;">📖 Guía paso a paso</b><br>
-        Cómo conectar Mercado Pago, cómo funciona el saldo y preguntas frecuentes, todo en una página.<br>
+        ${conWompi ? "Cómo conectar Mercado Pago o Wompi" : "Cómo conectar Mercado Pago"}, cómo funciona el saldo y preguntas frecuentes, todo en una página.<br>
         <a href="https://www.compramelafoto.com/ayuda/cobros-internacionales?utm_source=email&amp;utm_medium=email&amp;utm_campaign=clf-internacional-bienvenida-24h" style="color:#9a551d;font-weight:bold;">Ver la guía →</a>
       </td></tr>
     </table>

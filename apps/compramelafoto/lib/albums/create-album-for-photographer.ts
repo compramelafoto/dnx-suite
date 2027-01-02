@@ -25,7 +25,7 @@ import {
   parseAlbumEventScheduleInput,
   validateAlbumEventSchedule,
 } from "@/lib/albums/album-event-datetime";
-import { MP_SETTINGS_URL, photographerHasMercadoPago } from "@/lib/international/own-mp-account";
+import { MP_SETTINGS_URL, missingCollectionMessage, photographerCanCollect } from "@/lib/international/own-mp-account";
 import { shouldUseIntlFlow } from "@/lib/international/intl-order";
 
 export type CreateAlbumResult = {
@@ -75,10 +75,10 @@ async function photographerHasActiveProducts(userId: number): Promise<boolean> {
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export async function createAlbumForPhotographer(user: Pick<AuthUser, "id" | "role">, body: any): Promise<CreateAlbumResult> {
   // Conexión de siempre o, fuera de Argentina, la cuenta propia de «Cobros internacionales».
-  if (!(await photographerHasMercadoPago(user.id))) {
+  if (!(await photographerCanCollect(user.id))) {
     return json(
       {
-        error: "Debés vincular tu cuenta de Mercado Pago para crear álbumes.",
+        error: await missingCollectionMessage(user.id, "Debés vincular tu cuenta de Mercado Pago para crear álbumes."),
         redirectUrl: MP_SETTINGS_URL,
       },
       { status: 403 }

@@ -30,7 +30,7 @@ import {
   encodeAlbumPhotoListCursor,
   parseAlbumPhotoListQuery,
 } from "@/lib/albums/album-photo-list-pagination";
-import { photographerHasMercadoPago } from "@/lib/international/own-mp-account";
+import { missingCollectionMessage, photographerCanCollect } from "@/lib/international/own-mp-account";
 
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
@@ -283,9 +283,9 @@ export async function POST(
         );
       }
     } else {
-      if (!(await photographerHasMercadoPago(user.id))) {
+      if (!(await photographerCanCollect(user.id))) {
         return NextResponse.json(
-          { error: "Debés conectar Mercado Pago para subir fotos." },
+          { error: await missingCollectionMessage(user.id, "Debés conectar Mercado Pago para subir fotos.") },
           { status: 403 }
         );
       }

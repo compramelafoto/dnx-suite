@@ -4,7 +4,10 @@ import { prisma } from "@/lib/prisma";
 import { calculateOrderCommissions } from "@/lib/services/commissionService";
 import { feeFromTotal } from "@/lib/pricing/fee-formula";
 import { getPaymentById, type OrderType } from "@/lib/mercadopago";
-import { finalizeAlbumOrderMercadoPagoApproved } from "@/lib/mercadopago/finalize-album-order-mp-approved";
+import {
+  finalizeAlbumOrderMercadoPagoApproved,
+  INTL_DUPLICATE_UNVERIFIED_ERROR,
+} from "@/lib/mercadopago/finalize-album-order-mp-approved";
 import { queuePhotographerOrderNotification, queuePhotographerPrintOrderNotification } from "@/lib/order-confirmation-email";
 import { ensureWebhookIdempotency } from "@/lib/antifraud/webhook";
 import { registerAuditEvent } from "@/lib/antifraud/audit";
@@ -308,6 +311,18 @@ export async function POST(req: Request) {
           });
           if (!fin.ok) {
             console.error("MP WEBHOOK: finalize ALBUM_ORDER falló", { orderId, paymentId, error: fin.error });
+            if (fin.error === INTL_DUPLICATE_UNVERIFIED_ERROR) {
+              // Pago de MP sobre un pedido pagado con Wompi que no se pudo leer: se borra la marca de
+              // idempotencia y se responde 503 para que Mercado Pago reintente el aviso.
+              if (idempotency.webhookEventId != null) {
+                await prisma.webhookEvent
+                  .delete({ where: { id: idempotency.webhookEventId } })
+                  .catch((err: unknown) =>
+                    console.error("MP WEBHOOK: no se pudo borrar la marca de idempotencia", { paymentId, err }),
+                  );
+              }
+              return NextResponse.json({ ok: false, error: "retry_later", paymentId }, { status: 503 });
+            }
           }
         } else if (status === "rejected" || status === "cancelled") {
           const rev = await reverseAlbumOrderMercadoPagoIfWasPaid({

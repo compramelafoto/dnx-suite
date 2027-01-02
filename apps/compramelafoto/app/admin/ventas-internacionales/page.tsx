@@ -4,6 +4,7 @@ import Card from "@/components/ui/Card";
 import { excludeTestOrderWhere } from "@/lib/reporting/exclude-test-rows";
 import { latestFxRate } from "@/lib/international/fx-store";
 import { formatMoney } from "@/lib/international/money";
+import { medioDeVentaLabel } from "@/lib/international/intl-medio-label";
 import { formatUsdCents } from "@/lib/international/wallet-labels";
 import { countAdvanceGifts } from "@/lib/international/wallet-store";
 import { ADVANCE_GIFT_LIMIT } from "@/lib/international/pilot";
@@ -30,7 +31,14 @@ export default async function AdminVentasInternacionalesPage({
 
   const orders = await prisma.order.findMany({
     where: { ...excludeTestOrderWhere, status: "PAID", currency: { not: "ARS" }, ...(createdAt ? { createdAt } : {}) },
-    select: { id: true, currency: true, totalCents: true, createdAt: true, album: { select: { userId: true } } },
+    select: {
+      id: true,
+      currency: true,
+      totalCents: true,
+      createdAt: true,
+      checkoutPaymentSource: true,
+      album: { select: { userId: true } },
+    },
     orderBy: { createdAt: "desc" },
   });
   const orderIds = orders.map((o) => o.id);
@@ -80,6 +88,20 @@ export default async function AdminVentasInternacionalesPage({
     owners,
     latestUnitsPerUsd,
   });
+  // Medio de cobro de cada venta, sacado de los mismos pedidos (sin consultas extra).
+  const salesByMedio = new Map<string, number>();
+  const mediosByOwner = new Map<string, Set<string>>();
+  for (const o of orders) {
+    const medio = medioDeVentaLabel(o.checkoutPaymentSource);
+    salesByMedio.set(medio, (salesByMedio.get(medio) ?? 0) + 1);
+    const ownerKey = String(o.album?.userId ?? "—");
+    const set = mediosByOwner.get(ownerKey) ?? new Set<string>();
+    set.add(medio);
+    mediosByOwner.set(ownerKey, set);
+  }
+  const medioByPhotographer = new Map(
+    [...mediosByOwner].map(([key, set]) => [key, [...set].sort().join(" + ")] as const),
+  );
   const advancePending =
     report.advancesGivenUsdCents - report.advancesRepaidUsdCents - report.advancesGiftedUsdCents;
   const giftsTotal = await countAdvanceGifts();
@@ -181,7 +203,21 @@ export default async function AdminVentasInternacionalesPage({
       ) : null}
 
       <RowsTable title="Por país" first="País" rows={report.byCountry} />
-      <RowsTable title="Por fotógrafo" first="Fotógrafo" rows={report.byPhotographer} />
+      <Card className="space-y-3">
+        <h2 className="text-lg font-medium">Por medio de cobro</h2>
+        {salesByMedio.size === 0 ? (
+          <p className="text-sm text-[#6b7280]">No hay ventas en este período.</p>
+        ) : (
+          <ul className="text-sm">
+            {[...salesByMedio].sort().map(([medio, n]) => (
+              <li key={medio}>
+                {medio}: {n} {n === 1 ? "venta" : "ventas"}
+              </li>
+            ))}
+          </ul>
+        )}
+      </Card>
+      <RowsTable title="Por fotógrafo" first="Fotógrafo" rows={report.byPhotographer} medios={medioByPhotographer} />
       <RowsTable title="Por mes" first="Mes" rows={report.byMonth} />
     </div>
   );
@@ -197,7 +233,18 @@ function Kpi({ title, value, hint }: { title: string; value: string; hint: strin
   );
 }
 
-function RowsTable({ title, first, rows }: { title: string; first: string; rows: IntlSalesRow[] }) {
+function RowsTable({
+  title,
+  first,
+  rows,
+  medios,
+}: {
+  title: string;
+  first: string;
+  rows: IntlSalesRow[];
+  /** Si viene, agrega la columna «Medio» (por clave de fila). */
+  medios?: Map<string, string>;
+}) {
   return (
     <Card className="space-y-3 overflow-x-auto">
       <h2 className="text-lg font-medium">{title}</h2>
@@ -212,6 +259,7 @@ function RowsTable({ title, first, rows }: { title: string; first: string; rows:
               <th>En su moneda</th>
               <th>En USD</th>
               <th>Comisión DNX</th>
+              {medios ? <th>Medio</th> : null}
             </tr>
           </thead>
           <tbody>
@@ -222,6 +270,7 @@ function RowsTable({ title, first, rows }: { title: string; first: string; rows:
                 <td>{r.localCurrency != null && r.localStored != null ? formatMoney(r.localStored, r.localCurrency) : "Varias monedas"}</td>
                 <td>{formatUsdCents(r.salesUsdCents)}</td>
                 <td>{formatUsdCents(r.commissionUsdCents)}</td>
+                {medios ? <td>{medios.get(r.key) ?? "—"}</td> : null}
               </tr>
             ))}
           </tbody>

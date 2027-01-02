@@ -21,6 +21,11 @@ import { buildMercadoPagoUnauthorizedRefresher } from "@/lib/mercadopago/mp-oaut
 import { shouldUseIntlFlow } from "@/lib/international/intl-order";
 import { resolveIntlCollectorToken } from "@/lib/international/intl-collector-token";
 import { buildIntlPreferenceInput } from "@/lib/international/intl-preference";
+import {
+  ensureIntlWompiCheckout,
+  wompiAttemptBlocksOrder,
+  WOMPI_RETRY_BLOCKED_MESSAGE,
+} from "@/lib/international/intl-wompi-checkout";
 
 const LOG_BLOCKED = "[TEST_CHECKOUT] blocked real payment flow";
 
@@ -123,6 +128,17 @@ export async function ensureAlbumOrderMpPreference(
   // de la app argentina de DNX y Mercado Pago rechaza el pago: «La cuenta del vendedor es de otro país»).
   // La comisión se descuenta del saldo en dólares del fotógrafo al confirmarse el pago.
   if (shouldUseIntlFlow(order.currency)) {
+    // Colombia: el comprador eligió Wompi. Cada ida a pagar abre un intento nuevo (con freno de 30 min).
+    if (String(order.checkoutPaymentSource) === "WOMPI") {
+      const wompi = await ensureIntlWompiCheckout(order);
+      if (!wompi.ok) return wompi;
+      return { ok: true, initPoint: wompi.initPoint, reused: false };
+    }
+    // Pedido de Mercado Pago que antes se intentó pagar con Wompi: si ese pago todavía se puede
+    // estar confirmando con el banco, no se abre otro (sería cobrar dos veces).
+    if (await wompiAttemptBlocksOrder(orderId)) {
+      return { ok: false, error: WOMPI_RETRY_BLOCKED_MESSAGE, code: "WOMPI_RETRY_BLOCKED", httpStatus: 409 };
+    }
     const ownToken = album?.eventId == null ? await resolveIntlCollectorToken(album?.userId ?? null) : null;
     if (!ownToken) {
       return {

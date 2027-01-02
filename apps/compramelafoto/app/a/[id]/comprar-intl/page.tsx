@@ -9,6 +9,7 @@ import { loadCartVideos } from "@/lib/videos/create-video-order";
 import { isVideoMvpEnabled } from "@/lib/videos/video-feature-flag";
 import { buildPhotoViewApiUrl } from "@/lib/images/public-photo-view-url";
 import { consultaPuntosDeRetiro, puntosDeRetiroDelAlbum } from "@/lib/print-batches/puntos-de-retiro";
+import { intlPaymentOptionsForPhotographer } from "@/lib/international/intl-order-service";
 import IntlCheckoutClient from "./IntlCheckoutClient";
 
 export const dynamic = "force-dynamic";
@@ -77,6 +78,9 @@ export default async function ComprarIntlPage({
     ? quoteIntlVideoCart(await loadCartVideos(prisma, albumId, requestedVideos), currency)
     : null;
 
+  // Cómo puede pagar el comprador (Wompi primero en Colombia). Solo medio y etiqueta, nunca claves.
+  const intlPaymentOptions = await intlPaymentOptionsForPhotographer(album.userId, currency);
+
   // Precios que ve el cliente: los del fotógrafo + 15 %, por unidad.
   const client = (stored: number) => computeIntlTotalsFromSubtotal(stored, currency).totalStored;
 
@@ -104,6 +108,7 @@ export default async function ComprarIntlPage({
       }))}
       unavailableVideos={(videoQuote?.rejected ?? []).length}
       videosInUrl={typeof videos === "string" && videos.trim() !== ""}
+      intlPaymentOptions={intlPaymentOptions}
     />
   );
 }

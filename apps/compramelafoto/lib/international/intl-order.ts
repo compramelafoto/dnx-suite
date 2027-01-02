@@ -1,5 +1,6 @@
 import { INTL_COMMISSION_PERCENT } from "./pilot";
 import { minorUnitDigits } from "./money";
+import type { IntlCollectionProvider } from "./collection-secret";
 
 /** Monedas que Mercado Pago cobra sin decimales: el total tiene que quedar en unidades enteras. */
 const MP_WHOLE_UNIT_CURRENCIES = new Set(["CLP", "COP"]);
@@ -57,8 +58,10 @@ export type IntlSaleBlock =
 
 export function canSellIntl(input: {
   pilot: boolean;
-  mpConnected: boolean;
-  mpCurrency: string | null;
+  /** Hay un medio propio para cobrar (Mercado Pago o Wompi). */
+  collectorConnected: boolean;
+  /** Moneda en la que cobra el medio elegido (Mercado Pago: la de su país; Wompi: "COP"). */
+  collectorCurrency: string | null;
   albumCurrency: string;
   balanceUsdCents: number;
   hasFx: boolean;
@@ -71,8 +74,9 @@ export function canSellIntl(input: {
 }): { ok: true } | { ok: false; block: IntlSaleBlock } {
   if (!input.pilot) return { ok: false, block: "NOT_PILOT" };
   if (input.inEvent) return { ok: false, block: "EVENT_ALBUM" };
-  if (!input.mpConnected) return { ok: false, block: "NO_MP" };
-  if (input.mpCurrency !== input.albumCurrency) return { ok: false, block: "MP_COUNTRY_MISMATCH" };
+  // Los nombres NO_MP / MP_COUNTRY_MISMATCH quedan por compatibilidad: valen para cualquier medio.
+  if (!input.collectorConnected) return { ok: false, block: "NO_MP" };
+  if (input.collectorCurrency !== input.albumCurrency) return { ok: false, block: "MP_COUNTRY_MISMATCH" };
   if (!input.allDigital) return { ok: false, block: "NOT_DIGITAL_ONLY" };
   if (input.photoCount !== 0 && (!input.unitPriceStored || input.unitPriceStored <= 0)) {
     return { ok: false, block: "NO_PRICE" };
@@ -80,6 +84,52 @@ export function canSellIntl(input: {
   if (!input.hasFx) return { ok: false, block: "NO_FX" };
   if (input.balanceUsdCents <= 0) return { ok: false, block: "NO_BALANCE" };
   return { ok: true };
+}
+
+/** Moneda en la que cobra Wompi (solo Colombia). */
+export const WOMPI_CURRENCY = "COP";
+
+/** Etiquetas fijas que ve el comprador al elegir cómo pagar. */
+export const INTL_PROVIDER_LABELS = {
+  WOMPI_OWN: "Nequi, PSE, Bancolombia o tarjeta",
+  MERCADOPAGO_OWN: "Mercado Pago (tarjeta, saldo de Mercado Pago)",
+} as const;
+
+export type IntlPaymentOption = { provider: IntlCollectionProvider; label: string };
+
+/** Texto cuando hay más de un medio y el comprador no eligió (o eligió uno que no está). */
+export const INTL_CHOOSE_PROVIDER_MESSAGE = "Elige cómo quieres pagar";
+
+/**
+ * Medios que se le ofrecen al comprador, Wompi primero. Wompi solo cobra en COP; la moneda
+ * de Mercado Pago se controla al crear el pedido (depende del país de la cuenta). PayPal no
+ * cobra pedidos. Sin claves: solo el medio y su etiqueta.
+ */
+export function intlPaymentOptions(
+  collectors: ReadonlyArray<{ provider: IntlCollectionProvider }>,
+  albumCurrency: string,
+): IntlPaymentOption[] {
+  const has = (p: IntlCollectionProvider) => collectors.some((c) => c.provider === p);
+  const options: IntlPaymentOption[] = [];
+  if (has("WOMPI_OWN") && albumCurrency === WOMPI_CURRENCY) {
+    options.push({ provider: "WOMPI_OWN", label: INTL_PROVIDER_LABELS.WOMPI_OWN });
+  }
+  if (has("MERCADOPAGO_OWN")) {
+    options.push({ provider: "MERCADOPAGO_OWN", label: INTL_PROVIDER_LABELS.MERCADOPAGO_OWN });
+  }
+  return options;
+}
+
+/**
+ * Medio del pedido: el que pidió el comprador si está entre las opciones; si no pidió nada y
+ * hay una sola opción, esa. Si no, null (la ruta responde «Elige cómo quieres pagar»).
+ */
+export function pickIntlProvider(
+  options: ReadonlyArray<{ provider: IntlCollectionProvider }>,
+  requested?: string | null,
+): IntlCollectionProvider | null {
+  if (requested) return options.find((o) => o.provider === requested)?.provider ?? null;
+  return options.length === 1 ? options[0].provider : null;
 }
 
 /** Mensaje para el cliente: no se explica el motivo interno. */

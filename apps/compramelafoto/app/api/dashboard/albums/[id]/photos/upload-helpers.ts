@@ -14,7 +14,7 @@ import {
   PhotoEventFolderValidationError,
   resolvePhotoEventFolder,
 } from "@/lib/events/resolve-photo-event-folder";
-import { photographerHasMercadoPago } from "@/lib/international/own-mp-account";
+import { missingCollectionMessage, photographerCanCollect } from "@/lib/international/own-mp-account";
 
 type UploadAuthUser = {
   id: number;
@@ -32,8 +32,8 @@ export async function ensureMpConnected(user: UploadAuthUser) {
       return { ok: false, error: "Debés conectar Mercado Pago para subir fotos." };
     }
   } else {
-    if (!(await photographerHasMercadoPago(user.id))) {
-      return { ok: false, error: "Debés conectar Mercado Pago para subir fotos." };
+    if (!(await photographerCanCollect(user.id))) {
+      return { ok: false, error: await missingCollectionMessage(user.id, "Debés conectar Mercado Pago para subir fotos.") };
     }
   }
 

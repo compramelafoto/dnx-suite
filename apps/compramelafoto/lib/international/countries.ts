@@ -2,13 +2,15 @@
 export type CountryCode = string;
 
 /** Medio por el que el fotógrafo cobra sus ventas. */
-export type CollectionProvider = "MERCADOPAGO_AR_SPLIT" | "MERCADOPAGO_OWN" | "PAYPAL_OWN";
+export type CollectionProvider = "MERCADOPAGO_AR_SPLIT" | "MERCADOPAGO_OWN" | "PAYPAL_OWN" | "WOMPI_OWN";
 
 export type SupportedCountry = {
   code: CountryCode;
   name: string;
   currency: string;
   provider: CollectionProvider;
+  /** Otros medios que el fotógrafo puede tener activos junto al principal. */
+  altProviders?: CollectionProvider[];
 };
 
 const c = (
@@ -16,7 +18,8 @@ const c = (
   name: string,
   currency: string,
   provider: CollectionProvider,
-): SupportedCountry => ({ code, name, currency, provider });
+  altProviders?: CollectionProvider[],
+): SupportedCountry => ({ code, name, currency, provider, ...(altProviders ? { altProviders } : {}) });
 
 const MP = "MERCADOPAGO_OWN" as const;
 const PP = "PAYPAL_OWN" as const;
@@ -29,7 +32,7 @@ export const SUPPORTED_COUNTRIES: readonly SupportedCountry[] = [
   c("BR", "Brasil", "BRL", MP),
   c("CA", "Canadá", "CAD", PP),
   c("CL", "Chile", "CLP", MP),
-  c("CO", "Colombia", "COP", MP),
+  c("CO", "Colombia", "COP", MP, ["WOMPI_OWN"]),
   c("CR", "Costa Rica", "USD", PP),
   c("CU", "Cuba", "USD", PP),
   c("EC", "Ecuador", "USD", PP),
