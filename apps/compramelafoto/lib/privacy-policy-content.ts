@@ -39,7 +39,8 @@ export const PRIVACY_SECTIONS = [
 - **Logística:** datos de entrega cuando aplica envío.
 - **Pasarela de pagos:** Mercado Pago procesa pagos (datos de tarjeta no pasan por nosotros).
 - **Proveedores técnicos:** hosting (Vercel), email (Resend), almacenamiento (Cloudflare R2), análisis facial (AWS Rekognition).
-- **Meta Platforms (Facebook e Instagram):** para medir nuestros anuncios y mostrarlos a las personas indicadas, como se explica en la sección siguiente.`,
+- **Meta Platforms (Facebook e Instagram):** para medir nuestros anuncios y mostrarlos a las personas indicadas, como se explica en la sección siguiente.
+- **Anthropic (Claude):** solo si sos fotógrafo y conectás tu cuenta con Claude; recibe los datos mínimos de tu cuenta que se detallan en «Conector con Claude» más abajo.`,
   },
   {
     id: "publicidad",
@@ -62,7 +63,7 @@ Meta trata estos datos según sus propias condiciones como encargado del tratami
 - **Si sos comprador y recibiste un recordatorio:** te lo envió el fotógrafo a través de ComprameLaFoto porque empezaste un pedido y no lo terminaste. Cada pedido recibe como mucho un recordatorio del fotógrafo, y con el enlace «No quiero recibir más recordatorios» del correo dejás de recibirlos.
 - **Datos que le das a Claude para un cambio:** lo que vos le contás (por ejemplo, el nombre del álbum, la fecha o la lista de cursos) se guarda en tu cuenta igual que si lo cargaras desde el panel.
 - **Qué guardamos nosotros:** el registro de la conexión (qué aplicación conectaste, cuándo y la última vez que se usó) y un permiso cifrado que vence solo, que indica si es solo de lectura o también puede hacer cambios. No guardamos tus conversaciones con Claude.
-- **Qué hace Anthropic:** las respuestas que Claude arma con tus datos quedan en tu conversación, dentro de tu cuenta de Claude, y Anthropic las trata según sus propias condiciones y su política de privacidad.
+- **Qué hace Anthropic:** las respuestas que Claude arma con tus datos quedan en tu conversación, dentro de tu cuenta de Claude, y Anthropic las trata como proveedor según sus propias condiciones y su política de privacidad. Si Anthropic puede usar tus conversaciones para mejorar sus modelos depende de cómo tengas configurada la privacidad de tu cuenta de Claude: lo elegís vos desde ahí. Anthropic procesa estos datos fuera de Argentina, principalmente en Estados Unidos, con las garantías que exige la Ley 25.326.
 - **Cómo desconectarlo:** en tu panel, en Configuración → Conexiones, con el botón «Desconectar», o quitando el conector desde Claude. Desde ese momento Claude deja de ver tus datos.
 
 Más información en [la guía del conector](/blog/conectar-compramelafoto-con-claude). Ante cualquier duda, escribinos a ${CONTACT_EMAIL}.`,
