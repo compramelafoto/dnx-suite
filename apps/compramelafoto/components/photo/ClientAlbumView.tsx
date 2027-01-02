@@ -20,6 +20,8 @@ import PhotoSlideViewer from "./PhotoSlideViewer";
 import HiddenAlbumVerificationGate from "./HiddenAlbumVerificationGate";
 import { useSoloMisFotos } from "./useSoloMisFotos";
 import AlbumReactivationBanner from "./AlbumReactivationBanner";
+import PlazoDeFotosAviso from "./PlazoDeFotosAviso";
+import type { PlazoParaMostrar } from "@/lib/photo/plazo-de-fotos-servidor";
 import PendingOrderAlbumBanner from "./PendingOrderAlbumBanner";
 import CanjeComboBanner from "@/components/canje-externo/CanjeComboBanner";
 import Button from "@/components/ui/Button";
@@ -463,6 +465,7 @@ export default function ClientAlbumView({
   invitarPorPromociones = false,
   precioDebajoDeLasFotos = false,
   permitirSubirFoto = false,
+  plazoDeFotos = null,
   enablePrintedPhotos = false,
   publicSlug,
   hasPublicReadyVideos = false,
@@ -489,6 +492,8 @@ export default function ClientAlbumView({
   precioDebajoDeLasFotos?: boolean;
   /** Fotos ocultas: además de la cámara, ofrecer subir una foto guardada. */
   permitirSubirFoto?: boolean;
+  /** Álbum con tope de días por foto: qué vence y qué se puede extender. */
+  plazoDeFotos?: PlazoParaMostrar | null;
   /** Si el álbum permite impresiones (copy de selección; no afecta precios). */
   enablePrintedPhotos?: boolean;
   /** Slug público del álbum (`/album/[slug]`) para listar videos READY. */
@@ -2832,6 +2837,9 @@ export default function ClientAlbumView({
         defaultTab={album.photos.length === 0 && hasPublicReadyVideos ? "videos" : "photos"}
         photosContent={
       <>
+      {plazoDeFotos ? (
+        <PlazoDeFotosAviso albumId={album.id} plazo={plazoDeFotos} />
+      ) : null}
       {packSelectionMode && (
         <div className="mb-6 rounded-xl border border-[#c27b3d33] bg-[#faf7f4] p-4 space-y-3">
           <p className="text-sm font-semibold text-[#1a1a1a]">
@@ -2903,7 +2911,7 @@ export default function ClientAlbumView({
       ) : null}
 
       {album.photos.length === 0 ? (
-        hasPublicReadyVideos ? (
+        (plazoDeFotos?.ocultas ?? 0) > 0 ? null : hasPublicReadyVideos ? (
           <p className="text-sm text-[#6b7280] mb-4 leading-relaxed">
             Todavía no hay fotos en este álbum. Podés ver los videos disponibles en la pestaña Videos.
           </p>

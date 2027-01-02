@@ -96,6 +96,8 @@ type AlbumPricing = {
   scanProtectionEnabled?: boolean | null;
   extensionPricingActive?: boolean;
   extensionSurchargePercent?: number;
+  /** Fotos con el plazo extendido: % que se suma a cada una, por id. */
+  recargoPorFoto?: Record<string, number>;
   extensionBaseEndsAt?: string | null;
   extensionEndsAt?: string | null;
   extensionDaysRemaining?: number | null;
@@ -530,6 +532,9 @@ export default function ComprarClient() {
     let totalBase = 0;
     let totalFinal = 0;
     let totalDiscount = 0;
+    let recargoFotos = 0;
+    const recargoDe = (fileKey: unknown) =>
+      (albumPricing?.recargoPorFoto?.[String(parsePhotoIdFromCheckoutFileKey(String(fileKey ?? "")))] ?? 0) / 100;
     const margin = (albumPricing?.profitMarginPercent ?? 0) / 100;
     const fallbackDigital = albumPricing?.digitalPhotoPriceCents ?? 0;
     const faceBulkActive = computeFaceBulkPricingActive(items, faceBulkPackPhotoIds, albumPricing);
@@ -563,6 +568,7 @@ export default function ComprarClient() {
           platformFeePct
         );
         totalFinal += discountedUnitClient;
+        recargoFotos += discountedUnitClient * recargoDe(item.fileKey);
         totalDiscount += Math.max(0, originalUnitClient - discountedUnitClient);
         continue;
       }
@@ -574,6 +580,7 @@ export default function ComprarClient() {
       const qty = Number(item.quantity) || 1;
       totalBase += basePrice * qty;
       totalFinal += withFee * qty;
+      recargoFotos += withFee * qty * recargoDe(item.fileKey);
 
       if (albumPricing?.includeDigitalWithPrint) {
         const bundleKey = stripCartCopySuffix(String(item.fileKey || ""));
@@ -592,6 +599,7 @@ export default function ComprarClient() {
           });
           if (addon?.active) {
             totalFinal += addon.total;
+            recargoFotos += addon.total * recargoDe(item.fileKey);
           }
         }
       }
@@ -599,11 +607,16 @@ export default function ComprarClient() {
 
     if (faceBulkActive && albumPricing?.faceBulkPriceCents != null) {
       const pct = digitalFeePctDefault ?? labPricing.platformCommissionPercent ?? 0;
-      totalFinal += totalFromBase(Math.round(Number(albumPricing.faceBulkPriceCents)), pct);
+      const packTotal = totalFromBase(Math.round(Number(albumPricing.faceBulkPriceCents)), pct);
+      totalFinal += packTotal;
+      recargoFotos +=
+        packTotal * Math.max(0, ...faceBulkPackPhotoIds.map((id) => (albumPricing.recargoPorFoto?.[String(id)] ?? 0) / 100));
     }
 
     const extensionSurchargePercent = albumPricing?.extensionSurchargePercent ?? 0;
-    const extensionSurcharge = albumPricing?.extensionPricingActive
+    const extensionSurcharge = albumPricing?.recargoPorFoto
+      ? Math.round(recargoFotos)
+      : albumPricing?.extensionPricingActive
       ? Math.round(totalFinal * (extensionSurchargePercent / 100))
       : 0;
 
@@ -1798,7 +1811,9 @@ export default function ComprarClient() {
           {!redeemMode && albumPricing?.extensionPricingActive && (
             <Card className="bg-amber-50 border border-amber-200">
               <p className="text-sm text-amber-800">
-                ⏱ Este álbum está en período de extensión. Los productos tienen un recargo especial durante estos días.
+                {albumPricing.recargoPorFoto
+                  ? "⏱ Elegiste fotos con el plazo extendido. El recargo se suma sólo a esas fotos."
+                  : "⏱ Este álbum está en período de extensión. Los productos tienen un recargo especial durante estos días."}
               </p>
             </Card>
           )}
@@ -2453,7 +2468,7 @@ export default function ComprarClient() {
                   </div>
                   {albumPricing?.extensionPricingActive && totals.extensionSurcharge > 0 && (
                     <div className="flex justify-between items-center text-sm text-amber-700">
-                      <span>Recargo por extensión de álbum</span>
+                      <span>{albumPricing.recargoPorFoto ? "Recargo por plazo extendido" : "Recargo por extensión de álbum"}</span>
                       <span className="font-medium">+{formatARS(totals.extensionSurcharge)}</span>
                     </div>
                   )}

@@ -33,6 +33,7 @@ import {
 } from "@/lib/pricing/event-photo-pricing-audit";
 import { resolveEventDigitalPhotoBasePrice } from "@/lib/pricing/event-digital-photo-price-resolver";
 import { denyIfTestAlbumNotOwnerPreview } from "@/lib/public-album-test-access";
+import { extensionesQueNecesita, topePorFotoDelAlbum } from "@/lib/photo/tope-dias-por-foto";
 import { resolveCheckoutOrderPhotoThumbUrl } from "@/lib/images/order-photo-thumb-url";
 import { consultaPuntosDeRetiro, puntosDeRetiroDelAlbum, retiraElCliente, type PuntoDeRetiro } from "@/lib/print-batches/puntos-de-retiro";
 
@@ -472,6 +473,24 @@ async function buildOrderPhotosResponse(albumId: number, photoIds: number[], deb
           u?.id ?? album.userId!
         )
       : null;
+  // Álbum con tope de días por foto (Playa): % que se suma a cada foto con el plazo extendido.
+  const topePorFoto = extensionPricingActive ? null : topePorFotoDelAlbum(albumId);
+  const recargoPorFoto: Record<string, number> = {};
+  let hayFotosExtendidas = false;
+  if (topePorFoto) {
+    const modo = await loadAlbumExtensionSurchargeModeForPhotographer(prisma, u?.id ?? album.userId);
+    const subidas = await prisma.photo.findMany({
+      where: { albumId, id: { in: photoIds } },
+      select: { id: true, createdAt: true },
+    });
+    for (const foto of subidas) {
+      const extensiones = extensionesQueNecesita(topePorFoto, foto.createdAt, now);
+      if (extensiones === 0) continue;
+      hayFotosExtendidas = true;
+      // Con precio fijo el monto exacto lo muestra el resumen, que cotiza en el servidor.
+      if (modo.kind === "PERCENT_OF_SUBTOTAL") recargoPorFoto[foto.id] = modo.percent * extensiones;
+    }
+  }
   const extensionDaysRemaining = extensionEnd
     ? Math.max(0, Math.ceil((extensionEnd.getTime() - now.getTime()) / (24 * 60 * 60 * 1000)))
     : null;
@@ -571,7 +590,8 @@ async function buildOrderPhotosResponse(albumId: number, photoIds: number[], deb
     allowClientLabSelection: false,
     scanProtectionEnabled:
       (album as { scanProtectionEnabled?: boolean }).scanProtectionEnabled !== false,
-    extensionPricingActive,
+    extensionPricingActive: extensionPricingActive || hayFotosExtendidas,
+    ...(hayFotosExtendidas ? { recargoPorFoto } : {}),
     extensionSurchargePercent:
       extensionPricingActive && extensionSurchargeMode?.kind === "PERCENT_OF_SUBTOTAL"
         ? extensionSurchargeMode.percent

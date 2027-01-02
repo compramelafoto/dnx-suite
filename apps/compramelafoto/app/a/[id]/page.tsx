@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 import { prisma } from "@/lib/prisma";
 import { findAgencyAlbumGate } from "@/lib/agencies/queries";
+import { aplicarTopePorFoto } from "@/lib/photo/plazo-de-fotos-servidor";
 import { albumPermiteSubirFoto } from "@/lib/photo/subir-foto-en-vez-de-selfie";
 import { Prisma, Role } from "@/lib/prisma";
 import { debeEmpezarPorLosProductos } from "@/lib/compra-directa/empezar-por-productos";
@@ -727,7 +728,13 @@ export default async function Page({
     { photographerBypassGrant, simulateClientView, grantCookieValue: grantCookie }
   );
   const initialHasGrant = hiddenVisitorPhotos.initialHasGrant;
-  const photosForClient = hiddenVisitorPhotos.photos;
+  const { fotos: photosForClient, plazo: plazoDeFotos } = await aplicarTopePorFoto({
+    albumId: album.id,
+    duenoId: album.userId,
+    fotos: hiddenVisitorPhotos.photos,
+    subidas: album.photos,
+    veTodo: photographerBypassGrant && !simulateClientView,
+  });
   const checkoutDigitalFeePercent = await resolveAlbumOrderDigitalMarketplaceFeePercent({
     photographerId: album.userId ?? null,
     labId: (album as { selectedLabId?: number | null }).selectedLabId ?? null,
@@ -778,7 +785,7 @@ export default async function Page({
     {
       userId: album.userId,
       esAlbumDeAgencia,
-      ventaConRecargo: extensionSalesPricing.active,
+      ventaConRecargo: extensionSalesPricing.active || (plazoDeFotos?.conRecargo ?? 0) > 0,
       eventId: (album as { eventId?: number | null }).eventId ?? null,
       enableDigitalPhotos: (album as { enableDigitalPhotos?: boolean }).enableDigitalPhotos ?? true,
       enablePrintedPhotos: (album as { enablePrintedPhotos?: boolean }).enablePrintedPhotos ?? true,
@@ -853,6 +860,7 @@ export default async function Page({
             galleryPricing={galleryPricing}
             invitarPorPromociones={esAlbumDeAgencia}
             precioDebajoDeLasFotos={esAlbumDeAgencia}
+            plazoDeFotos={plazoDeFotos}
             permitirSubirFoto={albumPermiteSubirFoto(album.id)}
             enablePrintedPhotos={(album as { enablePrintedPhotos?: boolean }).enablePrintedPhotos !== false}
             publicSlug={album.publicSlug ?? null}

@@ -71,6 +71,7 @@ type AlbumPricing = {
   pickupBy?: "CLIENT" | "PHOTOGRAPHER";
   extensionPricingActive?: boolean;
   extensionSurchargePercent?: number;
+  recargoPorFoto?: Record<string, number>;
   extensionBaseEndsAt?: string | null;
   extensionEndsAt?: string | null;
   extensionDaysRemaining?: number | null;
@@ -812,7 +813,9 @@ export default function AlbumResumenPage() {
           {albumPricing?.extensionPricingActive && (
             <Card className="bg-amber-50 border border-amber-200">
               <p className="text-sm text-amber-800">
-                ⏱ Estás comprando durante el período extendido del álbum. El total incluye un recargo especial.
+                {albumPricing.recargoPorFoto
+                  ? "⏱ Elegiste fotos con el plazo extendido. El total incluye el recargo de esas fotos."
+                  : "⏱ Estás comprando durante el período extendido del álbum. El total incluye un recargo especial."}
               </p>
             </Card>
           )}
@@ -1044,7 +1047,7 @@ export default function AlbumResumenPage() {
               </div>
               {albumPricing?.extensionPricingActive && extensionSurchargeArs > 0 && (
                 <div className="flex justify-between items-center text-sm text-amber-700">
-                  <span>Recargo por extensión de álbum</span>
+                  <span>{albumPricing.recargoPorFoto ? "Recargo por plazo extendido" : "Recargo por extensión de álbum"}</span>
                   <span className="font-medium">+{formatARS(extensionSurchargeArs)}</span>
                 </div>
               )}

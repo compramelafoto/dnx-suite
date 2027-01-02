@@ -13,6 +13,7 @@ import { parsePreventaPackSnapshotV1 } from "@/lib/preventa-canjeable/preventa-p
 import { buildDigitalBulkDiscountBenefitsLabel, getDigitalBulkDiscountPercent } from "@/lib/pricing/digital-bulk-discount";
 import { clientTotalFromPhotographerBaseArs, resolveClientMarketplaceFeePercent } from "@/lib/pricing/client-price";
 import { computeCheckoutTotals } from "@/lib/pricing/pricing-engine";
+import { topePorFotoDelAlbum } from "@/lib/photo/tope-dias-por-foto";
 import { prisma } from "@/lib/prisma";
 import type { CompradorActor } from "../identidad";
 import { etiquetaEstadoPedido } from "../mascara";
@@ -52,7 +53,8 @@ function primerasFotos(id: number, cantidad: number) {
   return prisma.photo.findMany({
     where: { albumId: id, isRemoved: false },
     select: { id: true },
-    orderBy: { id: "asc" },
+    // Con tope de días por foto las viejas llevan recargo: se cotiza con las más nuevas.
+    orderBy: { id: topePorFotoDelAlbum(id) ? "desc" : "asc" },
     take: cantidad,
   });
 }
