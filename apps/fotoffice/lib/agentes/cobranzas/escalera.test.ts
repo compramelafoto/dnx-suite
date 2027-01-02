@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { cuotasReclamables, decidir, type CuotaParaCobrar, type PasoAnterior } from "./escalera";
+import { cuotasReclamables, decidir, DIAS_DE_GRACIA, type CuotaParaCobrar, type PasoAnterior } from "./escalera";
 
 const hoy = "2026-12-27";
 
@@ -23,16 +23,16 @@ const paso = (p: 1 | 2 | 3, extra: Partial<PasoAnterior> = {}): PasoAnterior => 
 const deuda = [cuota("a", "2026-12-01")];
 
 describe("cuotasReclamables", () => {
-  it("deja sólo las que tienen saldo, no son cargo y vencieron entre hace 90 días y ayer", () => {
+  it("deja sólo las que tienen saldo, no son cargo y vencieron entre hace 90 días y hace 3", () => {
     const cuotas = [
       cuota("sinSaldo", "2026-12-01", 0),
       cuota("cargo", "2026-12-01", 100, true),
       cuota("hoy", "2026-12-27"),
       cuota("dia91", "2026-09-27"),
       cuota("dia90", "2026-09-28"),
-      cuota("ayer", "2026-12-26"),
+      cuota("hace3", "2026-12-24"),
     ];
-    expect(cuotasReclamables(cuotas, hoy).map((c) => c.id)).toEqual(["dia90", "ayer"]);
+    expect(cuotasReclamables(cuotas, hoy).map((c) => c.id)).toEqual(["dia90", "hace3"]);
   });
 
   it("las ordena por vencimiento y desempata por id, sin tocar la lista original", () => {
@@ -42,17 +42,35 @@ describe("cuotasReclamables", () => {
   });
 });
 
+describe("días de espera y fecha de retiro", () => {
+  it("una cuota recién vencida espera DIAS_DE_GRACIA días antes del primer reclamo", () => {
+    expect(DIAS_DE_GRACIA).toBe(3);
+    const cuotas = [cuota("ayer", "2026-12-26"), cuota("hace2", "2026-12-25"), cuota("hace3", "2026-12-24")];
+    expect(cuotasReclamables(cuotas, hoy).map((c) => c.id)).toEqual(["hace3"]);
+  });
+
+  it("con fecha de retiro, no se reclama antes de esa fecha más los días de espera", () => {
+    const cuotas = [cuota("a", "2026-12-10")];
+    expect(cuotasReclamables(cuotas, hoy, "2026-12-26")).toEqual([]);
+    expect(cuotasReclamables(cuotas, hoy, "2026-12-24").map((c) => c.id)).toEqual(["a"]);
+    // La escalera igual cuenta desde el vencimiento de la cuota.
+    expect(decidir(cuotas, [], hoy, "2026-12-24")).toMatchObject({ accion: "PROPONER", vencimientoBase: "2026-12-10" });
+    expect(decidir(cuotas, [], hoy, "2026-12-26")).toEqual({ accion: "NADA" });
+  });
+});
+
 describe("decidir", () => {
   it("sin cuotas reclamables no hace nada", () => {
     expect(decidir([cuota("a", "2026-12-27")], [], hoy)).toEqual({ accion: "NADA" });
     expect(decidir([], [paso(3)], hoy)).toEqual({ accion: "NADA" });
   });
 
-  it("propone el paso 1 desde el día siguiente al vencimiento", () => {
-    expect(decidir([cuota("a", "2026-12-26")], [], hoy)).toEqual({
+  it("propone el paso 1 a los 3 días del vencimiento", () => {
+    expect(decidir([cuota("a", "2026-12-25")], [], hoy)).toEqual({ accion: "NADA" });
+    expect(decidir([cuota("a", "2026-12-24")], [], hoy)).toEqual({
       accion: "PROPONER",
       paso: 1,
-      vencimientoBase: "2026-12-26",
+      vencimientoBase: "2026-12-24",
       cuotaIds: ["a"],
       montoArs: 150000,
     });

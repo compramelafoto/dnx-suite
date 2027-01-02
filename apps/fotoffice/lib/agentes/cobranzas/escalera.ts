@@ -25,20 +25,29 @@ export type Decision =
 
 export const DIAS_ENTRE_PASOS = 7;
 export const DIAS_HACIA_ATRAS = 90;
+/**
+ * Días que se espera después del vencimiento (o de la fecha de retiro) antes del primer reclamo:
+ * muchos pagan en esos días y un reclamo al día siguiente cae mal (30/12/2026 Cami descartó los 8).
+ */
+export const DIAS_DE_GRACIA = 3;
 
 /** Estados que dan por cumplido un paso y habilitan el siguiente. */
 const RESUELTOS = new Set(["ENVIADA", "DESCARTADA", "VENCIDA"]);
 
-/** Las cuotas que se pueden reclamar hoy, de la más vieja a la más nueva. */
-export function cuotasReclamables(cuotas: CuotaParaCobrar[], hoy: string): CuotaParaCobrar[] {
+/**
+ * Las cuotas que se pueden reclamar hoy, de la más vieja a la más nueva. `noAntesDe`: la fecha de
+ * retiro de un pedido que se paga al retirar (antes de esa fecha más los días de espera, nada).
+ */
+export function cuotasReclamables(cuotas: CuotaParaCobrar[], hoy: string, noAntesDe: string | null = null): CuotaParaCobrar[] {
   const desde = sumarDias(hoy, -DIAS_HACIA_ATRAS);
+  const reclamableDesde = (c: CuotaParaCobrar) => sumarDias(noAntesDe && noAntesDe > c.dueDate ? noAntesDe : c.dueDate, DIAS_DE_GRACIA);
   return cuotas
-    .filter((c) => c.saldo > 0 && !c.esCargo && c.dueDate >= desde && c.dueDate < hoy)
+    .filter((c) => c.saldo > 0 && !c.esCargo && c.dueDate >= desde && reclamableDesde(c) <= hoy)
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate) || a.id.localeCompare(b.id));
 }
 
-export function decidir(cuotas: CuotaParaCobrar[], historial: PasoAnterior[], hoy: string): Decision {
-  const reclamables = cuotasReclamables(cuotas, hoy);
+export function decidir(cuotas: CuotaParaCobrar[], historial: PasoAnterior[], hoy: string, noAntesDe: string | null = null): Decision {
+  const reclamables = cuotasReclamables(cuotas, hoy, noAntesDe);
   if (reclamables.length === 0) return { accion: "NADA" };
 
   const vencimientoBase = reclamables[0].dueDate;

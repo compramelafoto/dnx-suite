@@ -41,16 +41,16 @@ let api = botApi();
 let redactar = vi.fn<RedactarCobranza>(async () => ({ ok: true, texto: TEXTO_CLAUDE }));
 const deps = (extra: { plantillasAprobadas?: boolean } = {}) => ({ redactar, telegram: { fetch: api.f }, ...extra });
 
-/** Un pedido con sus cuotas (por omisión, una de $150.000 del 26/12) y su trabajo. */
+/** Un pedido con sus cuotas (por omisión, una de $150.000 del 24/12) y su trabajo. */
 function pedido(
   id: string,
-  d: { cuotas?: { id: string; dueDate: string; monto: number }[]; status?: string; clientId?: string; items?: unknown[]; trabajo?: string | null } = {},
+  d: { cuotas?: { id: string; dueDate: string; monto: number }[]; status?: string; clientId?: string; items?: unknown[]; trabajo?: string | null; eventLabel?: string; eventDate?: string | null } = {},
 ) {
   B.agregar("fotofficePedido", {
     id, workspaceId: WS, number: `N${id}`, clientId: d.clientId ?? "cl1", status: d.status ?? "CONFIRMADO",
-    items: d.items ?? [], totals: {}, totalArs: "0", eventDate: dia("2026-11-14"), createdAt: ar("2026-10-01T10:00:00"),
+    items: d.items ?? [], totals: {}, totalArs: "0", eventDate: d.eventDate === null ? null : dia(d.eventDate ?? "2026-11-14"), eventLabel: d.eventLabel ?? null, createdAt: ar("2026-10-01T10:00:00"),
   });
-  const cuotas = d.cuotas ?? [{ id: `q-${id}`, dueDate: "2026-12-26", monto: 150000 }];
+  const cuotas = d.cuotas ?? [{ id: `q-${id}`, dueDate: "2026-12-24", monto: 150000 }];
   cuotas.forEach((c, i) => {
     B.agregar("fotofficePedidoCuota", {
       id: c.id, workspaceId: WS, pedidoId: id, position: i + 1, dueDate: dia(c.dueDate), amountArs: c.monto.toFixed(2), suggestedMethod: null,
@@ -82,7 +82,7 @@ function chat(horas: number) {
 /** Una fila de cobranza ya guardada. */
 function cobranza(id: string, d: Record<string, unknown>) {
   B.agregar("fotofficeCobranza", {
-    id, workspaceId: WS, pedidoId: "pe1", cuotaIds: ["q-pe1"], montoArs: "150000.00", vencimientoBase: dia("2026-12-26"), paso: 1,
+    id, workspaceId: WS, pedidoId: "pe1", cuotaIds: ["q-pe1"], montoArs: "150000.00", vencimientoBase: dia("2026-12-24"), paso: 1,
     venceEn: new Date(AHORA.getTime() + 48 * HORA), creadaEn: AHORA, ...d,
   });
 }
@@ -113,7 +113,7 @@ afterEach(() => vi.unstubAllEnvs());
 const filas = () => B.datos.fotofficeCobranza;
 
 describe("prepararCobranzas", () => {
-  it("cuota del 26/12 de $150.000 sin pagos y chat abierto: un recordatorio paso 1 redactado por Claude, a Telegram de Cami", async () => {
+  it("cuota del 24/12 de $150.000 sin pagos y chat abierto: un recordatorio paso 1 redactado por Claude, a Telegram de Cami", async () => {
     pedido("pe1");
     chat(2);
     expect(COBRANZAS_POR_CORRIDA).toBe(10);
@@ -121,13 +121,13 @@ describe("prepararCobranzas", () => {
 
     expect(filas()).toHaveLength(1);
     const f = filas()[0]!;
-    expect(f).toMatchObject({ workspaceId: WS, pedidoId: "pe1", paso: 1, estado: "PENDIENTE", texto: TEXTO_CLAUDE, cuotaIds: ["q-pe1"], vencimientoBase: dia("2026-12-26") });
+    expect(f).toMatchObject({ workspaceId: WS, pedidoId: "pe1", paso: 1, estado: "PENDIENTE", texto: TEXTO_CLAUDE, cuotaIds: ["q-pe1"], vencimientoBase: dia("2026-12-24") });
     expect(Number(f.montoArs)).toBe(150000);
     expect((f.venceEn as Date).getTime()).toBe((f.creadaEn as Date).getTime() + 48 * HORA);
 
     expect(redactar.mock.calls[0]![0]).toMatchObject({
       estudio: "DNX Estudio",
-      datos: { paso: 1, nombre: "Ana Pérez", trabajo: "XV de Lola", fechaEvento: "2026-11-14", cuotasPagadas: 0, cuotasTotales: 1, diasDeAtraso: 1 },
+      datos: { paso: 1, nombre: "Ana Pérez", trabajo: "XV de Lola", fechaEvento: "2026-11-14", cuotasPagadas: 0, cuotasTotales: 1, diasDeAtraso: 3 },
     });
 
     expect(api.llamadas.map((l) => l.metodo)).toEqual(["sendMessage"]);
@@ -309,6 +309,27 @@ describe("prepararCobranzas", () => {
     expect(filas()).toHaveLength(0);
   });
 
+  it("un pedido por WhatsApp o de mostrador sin fecha de retiro se paga al retirar: no se reclama", async () => {
+    for (const eventLabel of ["Pedido por WhatsApp", "Entrega"]) {
+      pedido(`pe-${eventLabel.length}`, { cuotas: [{ id: `q-${eventLabel.length}`, dueDate: "2026-12-10", monto: 6000 }], status: "EN_CURSO", eventLabel, eventDate: null });
+    }
+    chat(2);
+    expect(await prepararCobranzas(WS, AHORA, deps())).toMatchObject({ preparados: 0 });
+    expect(filas()).toEqual([]);
+  });
+
+  it("un pedido de mostrador se reclama recién a los días de espera de la fecha de entrega", async () => {
+    pedido("pe1", { cuotas: [{ id: "q-pe1", dueDate: "2026-12-10", monto: 18000 }], status: "EN_CURSO", eventLabel: "Entrega", eventDate: "2026-12-26" });
+    chat(2);
+    expect(await prepararCobranzas(WS, AHORA, deps())).toMatchObject({ preparados: 0 });
+  });
+
+  it("un pedido de mostrador listo hace días y sin pagar el saldo sí se reclama", async () => {
+    pedido("pe1", { cuotas: [{ id: "q-pe1", dueDate: "2026-12-10", monto: 18000 }], status: "EN_CURSO", eventLabel: "Entrega", eventDate: "2026-12-20" });
+    chat(2);
+    expect(await prepararCobranzas(WS, AHORA, deps())).toMatchObject({ preparados: 1 });
+  });
+
   it("un pedido CANCELADO no se reclama", async () => {
     pedido("pe1", { status: "CANCELADO" });
     chat(2);
@@ -409,7 +430,7 @@ describe("prepararCobranzas", () => {
   it("el trabajo: sin proyecto, el primer ítem; sin ítems, el número de pedido", async () => {
     vi.stubEnv("FOTOFFICE_COBRANZA_PLANTILLAS", "1");
     pedido("pa", { trabajo: null, items: [{ id: "i1", nombre: "Sesión\nde fotos", cantidad: 1, precioUnitario: 1000 }] });
-    pedido("pb", { trabajo: null, cuotas: [{ id: "qb", dueDate: "2026-12-25", monto: 1000 }] });
+    pedido("pb", { trabajo: null, cuotas: [{ id: "qb", dueDate: "2026-12-24", monto: 1000 }] });
     await prepararCobranzas(WS, AHORA, deps());
     const textos = api.llamadas.map((l) => String(l.cuerpo.text));
     expect(textos.some((t) => t.includes("Trabajo: Sesión de fotos"))).toBe(true);
@@ -483,23 +504,23 @@ describe("avisosDeCobranzas", () => {
 
 describe("contextoDeCobranza", () => {
   it("con la ventana abierta arma el texto a enviar con el bloque de transferencia", async () => {
-    pedido("pe1", { cuotas: [{ id: "q0", dueDate: "2026-11-26", monto: 50000 }, { id: "q-pe1", dueDate: "2026-12-26", monto: 150000 }] });
+    pedido("pe1", { cuotas: [{ id: "q0", dueDate: "2026-11-26", monto: 50000 }, { id: "q-pe1", dueDate: "2026-12-24", monto: 150000 }] });
     pagar("q0", 50000);
     chat(2);
     cobranza("c1", { texto: TEXTO_CLAUDE });
     const c = (await contextoDeCobranza("c1", AHORA))!;
-    expect(c.fila).toMatchObject({ id: "c1", paso: 1, montoArs: 150000, cuotaIds: ["q-pe1"], vencimientoBase: "2026-12-26", texto: TEXTO_CLAUDE });
+    expect(c.fila).toMatchObject({ id: "c1", paso: 1, montoArs: 150000, cuotaIds: ["q-pe1"], vencimientoBase: "2026-12-24", texto: TEXTO_CLAUDE });
     expect(c.waId).toBe(WA);
     expect(c.ventanaAbierta).toBe(true);
     expect(c.transferencia).toMatchObject({ alias: "dnx.estudio" });
-    expect(c.datos).toMatchObject({ paso: 1, nombre: "Ana Pérez", trabajo: "XV de Lola", telefono: TELEFONO, montoArs: 150000, diasDeAtraso: 1, via: "TEXTO" });
+    expect(c.datos).toMatchObject({ paso: 1, nombre: "Ana Pérez", trabajo: "XV de Lola", telefono: TELEFONO, montoArs: 150000, diasDeAtraso: 3, via: "TEXTO" });
     expect(c.datos.contenido.startsWith(TEXTO_CLAUDE)).toBe(true);
     expect(c.datos.contenido).toContain("Monto a transferir: $150.000");
     expect(c.entrada).toMatchObject({ estudio: "DNX Estudio", datos: { paso: 1, cuotasPagadas: 1, cuotasTotales: 2 } });
   });
 
   it("el saldo a reclamar suma sólo las cuotas ya vencidas (una reprogramada a futuro no se reclama)", async () => {
-    pedido("pe1", { cuotas: [{ id: "q-pe1", dueDate: "2026-12-26", monto: 150000 }, { id: "q2", dueDate: "2027-01-10", monto: 80000 }] });
+    pedido("pe1", { cuotas: [{ id: "q-pe1", dueDate: "2026-12-24", monto: 150000 }, { id: "q2", dueDate: "2027-01-10", monto: 80000 }] });
     chat(2);
     cobranza("c1", { texto: TEXTO_CLAUDE, cuotaIds: ["q-pe1", "q2"], montoArs: "230000.00" });
     expect((await contextoDeCobranza("c1", AHORA))!.saldoArs).toBe(150000);
