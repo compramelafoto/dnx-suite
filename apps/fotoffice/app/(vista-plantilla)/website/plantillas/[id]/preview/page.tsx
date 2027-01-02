@@ -12,6 +12,7 @@ import { fotosDeLaPlantilla, getWebsiteTemplate } from "@/lib/website/templates"
 import { WebsitePageRenderer } from "@/components/website/render/website-page-renderer";
 import { WebsiteHeaderView } from "@/components/website/render/website-header-view";
 import { SiteFrame } from "@/components/website/render/site-frame";
+import { onAccentVars } from "@/lib/website/site-theme";
 
 export const metadata: Metadata = { title: "Vista previa de la plantilla", robots: { index: false, follow: false } };
 
@@ -60,6 +61,7 @@ export default async function TemplatePreviewPage({
     "--wsite-bg": colors.backgroundColor,
     "--wsite-text": colors.textColor,
     "--wsite-accent": colors.accentColor,
+    ...onAccentVars(colors.accentColor),
     ...websiteDesignCssVars(plantilla.design),
   } as CSSProperties;
 

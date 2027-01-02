@@ -25,7 +25,7 @@ export function CtaBlockView({ config, data }: { config: CtaBlockConfig; blockId
             style={{
               ...estiloBase,
               ...(solid
-                ? { backgroundColor: "var(--wsite-accent)", color: "#ffffff" }
+                ? { backgroundColor: "var(--wsite-accent)", color: "var(--wsite-on-accent, #ffffff)" }
                 : {
                     border: "2px solid var(--wsite-accent)",
                     color: "var(--wsite-accent)",

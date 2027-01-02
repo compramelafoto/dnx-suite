@@ -25,7 +25,7 @@ export default function PublicWorkspaceNotFound() {
         className="mt-8 inline-block text-sm"
         style={{
           backgroundColor: "var(--wsite-accent)",
-          color: "#ffffff",
+          color: "var(--wsite-on-accent, #ffffff)",
           borderRadius: "var(--wsite-button-radius)",
           paddingInline: "var(--wsite-button-padding-x)",
           paddingBlock: "var(--wsite-button-padding-y)",

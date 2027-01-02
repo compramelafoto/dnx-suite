@@ -16,6 +16,7 @@ import type { WebsiteDynamicData } from "@/lib/website/dynamic-data";
 import { WebsitePageRenderer } from "@/components/website/render/website-page-renderer";
 import { WebsiteHeaderView } from "@/components/website/render/website-header-view";
 import { SiteFrame } from "@/components/website/render/site-frame";
+import { onAccentVars } from "@/lib/website/site-theme";
 
 /**
  * Vista previa del BORRADOR (nunca de la versión publicada) — ver Parte 11 del pedido. Ruta
@@ -70,6 +71,7 @@ export default async function WebsitePreviewPage({ searchParams }: { searchParam
     "--wsite-bg": colors.backgroundColor,
     "--wsite-text": colors.textColor,
     "--wsite-accent": colors.accentColor,
+    ...onAccentVars(colors.accentColor),
     ...websiteDesignCssVars(designPresets),
   } as CSSProperties;
 
