@@ -74,6 +74,7 @@ const ENCONTRAR = `## Encontrar el álbum y las fotos
 const VIGENCIA = `## Cuánto tiempo está el álbum
 - El plazo arranca con la primera foto subida. El álbum se ve 30 días; después se oculta.
 - A los 45 días las fotos se borran y ya no se pueden comprar ni volver a mandar.
+- En Playa Mar del Plata el plazo corre para cada foto: se ve y se compra sin recargo durante 7 días desde que se subió. Después se oculta, pero no se borra: en la galería se toca «Extender 30 días y ver mis fotos». Extender no cobra nada en el momento; si se compran esas fotos, se suma un recargo que se ve antes de pagar.
 - Si el álbum está oculto, desde su enlace se puede pedir que se extienda. Mientras corre el tiempo extendido, la compra puede tener un recargo.
 - ver_album dice hasta cuándo está disponible. No calcules fechas por tu cuenta.`;
 

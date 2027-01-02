@@ -25,6 +25,11 @@ import {
   type AlbumExtensionSurchargeMode,
 } from "@/lib/pricing/album-extension-surcharge";
 import { PriceMode } from "@/lib/prisma";
+import {
+  extensionesQueNecesita,
+  recargoPorFotosExtendidas,
+  topePorFotoDelAlbum,
+} from "@/lib/photo/tope-dias-por-foto";
 import { expandAlbumCheckoutItemsWithPrintDigitalBundle } from "@/lib/pricing/album-checkout-print-digital-bundle";
 import { getDigitalBulkDiscountPercent } from "@/lib/pricing/digital-bulk-discount";
 import { resolveAlbumDigitalBasePesos } from "@/lib/pricing/album-digital-base-price";
@@ -249,7 +254,7 @@ export async function computeCheckoutTotals(params: {
     const album = await prisma.album.findUnique({
       where: { id: albumId! },
       include: {
-        photos: { select: { id: true, originalKey: true, userId: true } },
+        photos: { select: { id: true, originalKey: true, userId: true, createdAt: true } },
         agencyAlbum: { select: { id: true } },
         user: { select: { id: true, profitMarginPercent: true, defaultDigitalPhotoPrice: true } },
         selectedLab: { select: { id: true, labType: true, usePriceForPhotographerOrders: true } },
@@ -307,7 +312,8 @@ export async function computeCheckoutTotals(params: {
     });
 
     let extensionSurchargeMode: AlbumExtensionSurchargeMode = resolveAlbumExtensionSurchargeMode(null);
-    if (extensionPricingActive && resolvedPhotographerId) {
+    const topePorFoto = topePorFotoDelAlbum(album.id);
+    if ((extensionPricingActive || topePorFoto) && resolvedPhotographerId) {
       extensionSurchargeMode = await loadAlbumExtensionSurchargeModeForPhotographer(
         prisma,
         resolvedPhotographerId
@@ -694,6 +700,13 @@ export async function computeCheckoutTotals(params: {
       digitalTotalCents += faceBulkPackClientCents;
     }
 
+    // Álbum con tope de días por foto (Playa): cada foto paga por sus propias extensiones.
+    const subidaPorFoto = new Map(topePorFoto ? album.photos.map((p) => [p.id, p.createdAt] as const) : []);
+    const extensionesDeFoto = (photoId: number | null | undefined): number => {
+      const subida = photoId == null ? undefined : subidaPorFoto.get(photoId);
+      return topePorFoto && subida ? extensionesQueNecesita(topePorFoto, subida) : 0;
+    };
+
     // Recargo por extensión: precio fijo del fotógrafo o % del subtotal de la venta por cada 30 días extra.
     const extensionSurchargeCents = extensionPricingActive
       ? computeAlbumExtensionSurchargeArs({
@@ -701,7 +714,21 @@ export async function computeCheckoutTotals(params: {
           extensionDays,
           mode: extensionSurchargeMode,
         })
-      : 0;
+      : topePorFoto
+        ? recargoPorFotosExtendidas(
+            [
+              ...computedItems.map((linea) => ({
+                subtotalArs: linea.subtotalCents,
+                extensiones: extensionesDeFoto(indexToPhotoId[linea.inputIndex]),
+              })),
+              {
+                subtotalArs: faceBulkPackClientCents,
+                extensiones: Math.max(0, ...[...packPhotoIdSet].map(extensionesDeFoto)),
+              },
+            ],
+            extensionSurchargeMode
+          )
+        : 0;
 
     displayTotalCents += extensionSurchargeCents;
 
@@ -819,7 +846,7 @@ export async function computeCheckoutTotals(params: {
         marketplaceFeeCents,
         platformFeePercent: platformFeePercentPrint,
         printPricingBreakdowns: printBreakdowns,
-        extensionPricingActive,
+        extensionPricingActive: extensionPricingActive || extensionSurchargeCents > 0,
         extensionSurchargeCents,
         items: computedItems,
         faceBulkPack: faceBulkActive
