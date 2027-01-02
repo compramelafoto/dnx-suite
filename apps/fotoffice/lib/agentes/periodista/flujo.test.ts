@@ -204,6 +204,16 @@ describe("correrPeriodista", () => {
     expect(api.llamadas.some((l) => l.metodo === "sendPhoto")).toBe(false);
   });
 
+  it("si Telegram rechaza el mensaje al chat de Daniel, la nota no se pierde: queda PENDIENTE para «Mi día»", async () => {
+    const { d } = deps([respuesta(notaDeClaude())]);
+    const rechaza = (async () => new Response(JSON.stringify({ ok: false, error_code: 400, description: "Bad Request: chat not found" }), { status: 400 })) as unknown as typeof fetch;
+    const r = await F.correrPeriodista({ motivo: "CRON" }, { ...d, fetch: rechaza });
+    expect(r.estado).toBe("CREADA");
+    expect(r.mensaje).toContain("«Mi día»");
+    expect(blog.creados).toHaveLength(1);
+    expect(B.datos.fotofficeAgentePropuesta).toEqual([expect.objectContaining({ id: r.propuestaId, estado: "PENDIENTE", telegramMessageId: null })]);
+  });
+
   it("le pasa a Claude los temas de los últimos 45 días (con énfasis en los descartados de hoy) y los gustos", async () => {
     const vieja = { agente: "PERIODISTA", workspaceId: WS };
     await B.tablas.fotofficeAgentePropuesta.create({ data: { ...vieja, estado: "DESCARTADA", creadaEn: new Date("2026-11-09T11:00:00.000Z"), datos: { motivo: "CRON", tema: "World Press Photo 2026 en Barcelona", categoria: "muestras y exposiciones", resultado: "OTRA" } } });

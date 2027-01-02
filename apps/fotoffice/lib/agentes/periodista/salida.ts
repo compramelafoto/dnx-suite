@@ -36,7 +36,11 @@ const esquemaNota = z.object({
   fuenteMedio: z.string().trim().max(120).optional().nullable(),
   ...camposDeNota,
   /** El hecho del que trata la noticia, corto (para no repetir temas). */
-  tema: z.string().trim().min(5).max(120),
+  tema: z
+    .string()
+    .trim()
+    .min(5)
+    .transform((t) => (t.length <= 120 ? t : `${t.slice(0, 119).trimEnd()}…`)),
   /** Una de `CATEGORIAS_NOTA` (sin importar mayúsculas ni tildes). */
   categoria: z
     .string()

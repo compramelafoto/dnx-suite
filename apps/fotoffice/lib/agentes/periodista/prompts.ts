@@ -34,7 +34,7 @@ Qué buscar (con la búsqueda web): noticias de fotografía de los últimos 7 d�
 - Descartá notas pagas, rumores sin fuente y las direcciones que ya usamos (te las paso).
 - NO repitas temas: te paso los temas que ya propusimos. Si el hecho ya está en esa lista, buscá OTRO hecho distinto; otra fuente o otro medio sobre el mismo hecho NO sirve.
 - Si te paso lo que aprendimos de los gustos de Daniel, usalo para elegir la noticia y el enfoque de la nota.
-Elegí UNA noticia, la mejor. Clasificala en una de estas categorías: ${CATEGORIAS_NOTA.join(", ")}.
+Elegí UNA noticia, la mejor. Siempre tenés que entregar una nota completa: si en los últimos 7 días no hay nada nuevo que no esté repetido, ampliá la búsqueda a los últimos 30 días o elegí una noticia internacional relevante. Nunca dejes campos vacíos. Clasificala en una de estas categorías: ${CATEGORIAS_NOTA.join(", ")}.
 
 ${REGLAS_DE_ESCRITURA}
 
