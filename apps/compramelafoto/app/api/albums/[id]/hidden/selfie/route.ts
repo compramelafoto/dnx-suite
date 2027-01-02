@@ -12,7 +12,9 @@ import {
   HIDDEN_ALBUM_GRANT_COOKIE,
   getHiddenAlbumGrantSecret,
 } from "@/lib/hidden-album-audit";
-import { detectFaceCount, searchFacesByImage } from "@/lib/faces/rekognition";
+import { detectFaceBoxes, searchFacesByImage } from "@/lib/faces/rekognition";
+import { buscarVariasCaras, carasPrincipales, type CajaDeCara } from "@/lib/faces/varias-caras";
+import { albumPermiteSubirFoto, MAX_PERSONAS_POR_FOTO } from "@/lib/photo/subir-foto-en-vez-de-selfie";
 import { FACE_SEARCH_PERSON_PHOTOS } from "@/lib/faces/face-search-limits";
 import { isVideoMvpEnabled } from "@/lib/videos/video-feature-flag";
 import { resolveAllowedVideoIds } from "@/lib/videos/hidden-album-videos";
@@ -177,10 +179,14 @@ export async function POST(
   // 3) Validar sesión QR (stub: si en el futuro hay expiración, setear EXPIRED_SESSION)
   // if (qrSessionId && isExpired(qrSessionId)) { ... result: EXPIRED_SESSION; return 403; }
 
-  // 4) Contar caras en la selfie
-  let faceCount: number;
+  // 4) Contar caras en la selfie. Donde se puede buscar a varias personas, la gente del fondo no cuenta.
+  const variasPersonas = albumPermiteSubirFoto(albumId);
+  const maxCaras = variasPersonas ? MAX_PERSONAS_POR_FOTO : 1;
+  let deteccion: { imagen: Uint8Array; cajas: CajaDeCara[] };
+  let caras: CajaDeCara[];
   try {
-    faceCount = await detectFaceCount(u8);
+    deteccion = await detectFaceBoxes(u8);
+    caras = variasPersonas ? carasPrincipales(deteccion.cajas) : deteccion.cajas;
   } catch (err: any) {
     await prisma.hiddenAlbumAttempt.update({
       where: { id: attempt.id },
@@ -197,6 +203,8 @@ export async function POST(
     );
   }
 
+  const faceCount = caras.length;
+
   if (faceCount === 0) {
     await prisma.hiddenAlbumAttempt.update({
       where: { id: attempt.id },
@@ -212,7 +220,7 @@ export async function POST(
     );
   }
 
-  if (faceCount > 1) {
+  if (faceCount > maxCaras) {
     await prisma.hiddenAlbumAttempt.update({
       where: { id: attempt.id },
       data: {
@@ -222,15 +230,25 @@ export async function POST(
       },
     });
     return NextResponse.json(
-      { error: "Se detectó más de una cara. Por favor subí una selfie solo con tu rostro." },
+      {
+        error: variasPersonas
+          ? `En la foto se ven ${faceCount} personas y se pueden buscar hasta ${maxCaras} por vez. Recortala o elegí otra.`
+          : "Se detectó más de una cara. Por favor subí una selfie solo con tu rostro.",
+      },
       { status: 400 }
     );
   }
 
-  // 5) Una cara: buscar coincidencias en la colección y armar allowedPhotoIds
+  // 5) Buscar coincidencias en la colección y armar allowedPhotoIds. Con varias personas alcanza
+  // con que aparezca cualquiera de ellas.
   let matches: { rekognitionFaceId: string; similarity?: number | null }[];
   try {
-    matches = await searchFacesByImage(u8, FACE_SEARCH_PERSON_PHOTOS);
+    matches =
+      faceCount === 1
+        ? await searchFacesByImage(u8, FACE_SEARCH_PERSON_PHOTOS)
+        : await buscarVariasCaras(deteccion.imagen, caras, deteccion.cajas, (recorte) =>
+            searchFacesByImage(recorte, FACE_SEARCH_PERSON_PHOTOS)
+          );
   } catch (err: any) {
     await prisma.hiddenAlbumAttempt.update({
       where: { id: attempt.id },
@@ -238,7 +256,7 @@ export async function POST(
         result: HiddenAlbumAttemptResult.ERROR,
         errorCode: "SEARCH_FACES_FAILED",
         errorMessage: String(err?.message ?? err).slice(0, 512),
-        facesInSelfieCount: 1,
+        facesInSelfieCount: faceCount,
         durationMs: Date.now() - startTotal,
       },
     });
@@ -301,7 +319,7 @@ export async function POST(
         result: HiddenAlbumAttemptResult.ERROR,
         errorCode: "ANALYSIS_PENDING",
         errorMessage: "Fotos en procesamiento",
-        facesInSelfieCount: 1,
+        facesInSelfieCount: faceCount,
         durationMs: Date.now() - startTotal,
       },
     });
@@ -387,7 +405,7 @@ export async function POST(
       photosNoFaceCount,
       photosMatchedCount,
       photosVisibleTotal,
-      facesInSelfieCount: 1,
+      facesInSelfieCount: faceCount,
       durationMs,
     },
   });
@@ -446,6 +464,8 @@ export async function POST(
     allowedCount: allowedPhotoIds.length,
     /** Fotos donde se reconoció su cara (sin contar las que no tienen caras). 0 = ofrecer «avisame». */
     matchedCount: photosMatchedCount,
+    /** Cuántas personas se buscaron con la foto. */
+    peopleCount: faceCount,
     selfieStored: Boolean(selfieObjectKey),
     selfieExpiresAt: selfieExpiresAt ? selfieExpiresAt.toISOString() : null,
     selfieDeletionUrl,

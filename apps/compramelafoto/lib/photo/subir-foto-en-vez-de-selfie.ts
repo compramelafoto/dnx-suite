@@ -1,3 +1,6 @@
+/** Donde se puede subir una foto guardada, esa foto o la selfie puede buscar a varias personas a la vez (02/01/2027). */
+export const MAX_PERSONAS_POR_FOTO = 4;
+
 /**
  * Álbumes con fotos ocultas donde, además de sacarse la selfie, se puede subir una foto guardada
  * en el celular (30/12/2026: Playa, de la agencia Fotoshow). En los demás sólo se abre la cámara:

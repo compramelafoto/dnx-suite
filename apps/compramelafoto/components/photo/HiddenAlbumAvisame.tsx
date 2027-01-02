@@ -12,6 +12,7 @@ export default function HiddenAlbumAvisame({
   albumId,
   selfie,
   procesando,
+  variasPersonas = false,
   accentColor,
   onVerAlbum,
   borrarSelfie,
@@ -20,6 +21,8 @@ export default function HiddenAlbumAvisame({
   selfie: File;
   /** true = hay fotos que se están analizando ahora mismo. */
   procesando: boolean;
+  /** La foto puede mostrar a varias personas: el aviso sigue sólo a la que se ve más grande. */
+  variasPersonas?: boolean;
   accentColor: string;
   /** Si la verificación dio permiso (aunque sin coincidencias), puede entrar igual al álbum. */
   onVerAlbum?: () => void;
@@ -88,6 +91,11 @@ export default function HiddenAlbumAvisame({
                   ? "Estamos procesando las fotos de hoy. Dejanos tus datos y te avisamos apenas estén."
                   : "Puede que el fotógrafo todavía no las haya subido. Dejanos tus datos y te avisamos por correo cuando aparezcan."}
               </p>
+              {variasPersonas ? (
+                <p className="text-xs text-slate-500">
+                  Si en la foto hay varias personas, el aviso busca sólo a la que se ve más grande.
+                </p>
+              ) : null}
             </div>
             <form onSubmit={enviar} className="space-y-3">
               <input
