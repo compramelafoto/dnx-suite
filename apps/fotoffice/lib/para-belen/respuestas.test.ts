@@ -32,7 +32,8 @@ describe("respuesta de Belén", () => {
   });
 
   it("la bandeja es sólo de Daniel", () => {
-    expect(esDaniel(" DNXfotografia@gmail.com ")).toBe(true);
+    expect(esDaniel(" Cuart.Daniel@gmail.com ")).toBe(true);
+    expect(esDaniel("dnxfotografia@gmail.com")).toBe(false);
     expect(esDaniel("belenfister@gmail.com")).toBe(false);
     expect(esDaniel("otro@gmail.com")).toBe(false);
     expect(esDaniel(null)).toBe(false);

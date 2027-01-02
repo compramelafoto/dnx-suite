@@ -6,8 +6,9 @@
 
 /** Quién los recibe (se compara en minúsculas). */
 export const CORREO_DE_BELEN = "belenfister@gmail.com";
-/** Quién puede verlos para probar, agregando ?amor a la dirección. */
-export const CORREO_DE_DANIEL = "dnxfotografia@gmail.com";
+/** Las cuentas de Daniel: la de super admin (donde está su bandeja) y la del estudio. */
+export const CORREO_DE_DANIEL = "cuart.daniel@gmail.com";
+export const CORREOS_DE_DANIEL: readonly string[] = [CORREO_DE_DANIEL, "dnxfotografia@gmail.com"];
 
 export type Animacion =
   | "corazones"
@@ -190,6 +191,6 @@ export function anotarVisto(vistos: readonly number[], indice: number, total: nu
 export function quienVe(email: string | null | undefined): "belen" | "prueba" | null {
   const correo = email?.trim().toLowerCase();
   if (correo === CORREO_DE_BELEN) return "belen";
-  if (correo === CORREO_DE_DANIEL) return "prueba";
+  if (correo && CORREOS_DE_DANIEL.includes(correo)) return "prueba";
   return null;
 }

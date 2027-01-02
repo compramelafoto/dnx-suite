@@ -1,7 +1,7 @@
 import { prisma } from "@repo/db";
 import { CORREO_DE_DANIEL } from "./mensajes";
 
-/** Sólo Daniel ve los mensajes de Belén (aunque haya otros super admins). */
+/** Sólo Daniel, con su cuenta de super admin, ve los mensajes de Belén (aunque haya otros super admins). */
 export function esDaniel(email: string | null | undefined): boolean {
   return email?.trim().toLowerCase() === CORREO_DE_DANIEL;
 }
