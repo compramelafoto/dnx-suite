@@ -72,6 +72,14 @@ describe("parsearNota", () => {
     expect(r3.ok === false && r3.error).toMatch(/tema/);
   });
 
+  it("un tema largo se acorta a 120 caracteres en vez de tirar la nota", () => {
+    const largo = "Premio internacional de fotografía documental ".repeat(4).trim();
+    const r = parsearNota(JSON.stringify({ ...notaValida, tema: largo }));
+    expect(r.ok).toBe(true);
+    expect(r.ok && r.valor.tema.length).toBeLessThanOrEqual(120);
+    expect(r.ok && largo.startsWith(r.valor.tema.replace(/…$/, ""))).toBe(true);
+  });
+
   it("una fuente que no es dirección: error", () => {
     const r = parsearNota(JSON.stringify({ ...notaValida, fuenteUrl: "petapixel" }));
     expect(r.ok === false && r.error).toMatch(/fuenteUrl/);

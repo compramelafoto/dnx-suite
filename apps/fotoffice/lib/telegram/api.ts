@@ -13,7 +13,7 @@ const TIEMPO_MAXIMO_MS = 10_000;
 
 export type DepsTelegramApi = { fetch?: typeof fetch };
 
-export type RespuestaTelegram<T> = { ok: true; resultado: T } | { ok: false; codigo: string };
+export type RespuestaTelegram<T> = { ok: true; resultado: T } | { ok: false; codigo: string; descripcion?: string };
 
 /** Botón de un teclado en línea: o abre una dirección, o manda `callback_data` al webhook (hasta 64 bytes). */
 export type BotonTelegram = { text: string; url: string } | { text: string; callback_data: string };
@@ -38,10 +38,12 @@ export async function llamarTelegram<T>(
       body: JSON.stringify(cuerpo),
       signal: AbortSignal.timeout(TIEMPO_MAXIMO_MS),
     });
-    const json = (await res.json().catch(() => null)) as { ok?: unknown; result?: unknown; error_code?: unknown } | null;
+    const json = (await res.json().catch(() => null)) as { ok?: unknown; result?: unknown; error_code?: unknown; description?: unknown } | null;
     if (!json || json.ok !== true) {
       const codigo = typeof json?.error_code === "number" ? String(json.error_code) : String(res.status);
-      return { ok: false, codigo };
+      // El motivo que da Telegram («chat not found», «can't parse entities»…): sin él no se sabe por qué rechazó.
+      const descripcion = typeof json?.description === "string" ? json.description.slice(0, 200) : undefined;
+      return descripcion ? { ok: false, codigo, descripcion } : { ok: false, codigo };
     }
     return { ok: true, resultado: json.result as T };
   } catch {

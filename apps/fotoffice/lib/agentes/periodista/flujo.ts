@@ -427,24 +427,21 @@ export async function correrPeriodista(opciones: { motivo: MotivoCorrida; forzar
         )
       : null;
     if (destino && messageId) await anotarPropuesta(propuestaId, destino.chatId, messageId);
-    // Sin Telegram de la responsable (no lo vinculó, o lo rechazó) no hay mensaje, pero la nota
-    // queda pendiente en su «Mi día». Sólo el chat de Daniel sin mensaje es un fallo.
-    const enMiDia = !messageId && (soloMiDia || destino?.esDeDaniel === false);
-    const quedaPendiente = Boolean(messageId) || enMiDia;
+    // Sin mensaje de Telegram (nadie lo vinculó, o Telegram lo rechazó) la nota igual queda
+    // pendiente en «Mi día» de quien la revisa: el borrador ya existe y no se pierde. Del 11/11 al
+    // 25/12/2026 se perdieron 15 notas porque un rechazo al chat de Daniel las marcaba como fallo.
     datos.mensajes = messageId ? [messageId] : [];
     await prisma.fotofficeAgentePropuesta.update({
       where: { id: propuestaId },
       data: {
-        estado: quedaPendiente ? "PENDIENTE" : "FALLO",
+        estado: "PENDIENTE",
         fuenteUrl: propuesta.fuenteUrlNormalizada,
         blogPostId: post.id,
         telegramMessageId: messageId,
-        datos: (quedaPendiente ? datos : { ...datos, error: "Telegram no aceptó el mensaje" }) as object,
-        ...(quedaPendiente ? {} : { resueltaEn: ahora() }),
+        datos: datos as object,
       },
     });
-    if (!quedaPendiente) return { estado: "FALLO", mensaje: "El borrador quedó creado, pero Telegram no aceptó el mensaje.", propuestaId };
-    if (enMiDia) return { estado: "CREADA", mensaje: `Propuesta lista en «Mi día» (no le llegó por Telegram a quien la revisa): «${nota.titulo}».`, propuestaId };
+    if (!messageId) return { estado: "CREADA", mensaje: `Propuesta lista en «Mi día» (no le llegó por Telegram a quien la revisa): «${nota.titulo}».`, propuestaId };
     return { estado: "CREADA", mensaje: `Propuesta enviada: «${nota.titulo}».`, propuestaId };
   } catch (e) {
     registrar("correrPeriodista", e);

@@ -326,9 +326,12 @@ export async function mandarPropuesta(
   if (contenido.fotoUrl && contenido.leyenda.length <= MAX_LEYENDA_FOTO) {
     const f = await mandarFoto(destino.token, destino.chatId, contenido.fotoUrl, contenido.leyenda, contenido.teclado, deps);
     if (f.ok) return f.resultado.messageId;
+    console.warn("[agentes][telegram] no salió la propuesta con foto; va como texto", { codigo: f.codigo, descripcion: f.descripcion ?? null });
   }
   const m = await mandarMensaje(destino.token, destino.chatId, contenido.texto, contenido.teclado, deps);
-  return m.ok ? m.resultado.messageId : null;
+  if (m.ok) return m.resultado.messageId;
+  console.error("[agentes][telegram] Telegram no aceptó la propuesta", { codigo: m.codigo, descripcion: m.descripcion ?? null });
+  return null;
 }
 
 export { cambiarBotones, contestarBoton, espacioDeLosAgentes, mandarMensaje };
